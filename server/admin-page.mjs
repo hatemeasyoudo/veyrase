@@ -15,6 +15,7 @@ export const adminPage = `<!doctype html>
     <nav aria-label="Разделы">
       <button type="button" data-tab="statistics" aria-current="page">Статистика</button>
       <button type="button" data-tab="orders">Заказы</button>
+      <button type="button" data-tab="unpaid">Неоплаченные корзины</button>
       <button type="button" data-tab="returns">Возвраты</button>
       <button type="button" data-tab="pricing">Цены</button>
     </nav>
@@ -51,7 +52,7 @@ export const adminPage = `<!doctype html>
     </section>
     <section id="pricing" hidden>
       <h2>Цена браслета и доставка</h2>
-      <p class="hint">Цены в USD. Доставка взимается один раз за заказ. 0 — бесплатная доставка. Новые цены применяются к новым заказам; созданные заказы не меняются.</p>
+      <p class="hint">Цены в USD. Доставка взимается один раз за заказ. Для оплаты в USDT итог должен быть в целых долларах. 0 — бесплатная доставка. Новые цены применяются к новым заказам; созданные заказы не меняются.</p>
       <form id="pricing-form" class="pricing-form">
         <label>Браслет, USD<input id="unit-price" type="number" min="0.01" max="10000" step="0.01" required disabled></label>
         <label>Доставка, USD<input id="delivery-fee" type="number" min="0" max="10000" step="0.01" required disabled></label>
@@ -61,7 +62,8 @@ export const adminPage = `<!doctype html>
       </form>
     </section>
     <section id="orders" hidden>
-      <h2>Заказы</h2>
+      <h2 id="orders-heading">Заказы</h2>
+      <p class="hint" id="unpaid-hint" hidden>Покупатель отправил контакты и перешёл к оплате. После сообщения об оплате, подтверждения или отмены заказ исчезает из этого списка.</p>
       <div class="scroll" tabindex="0" aria-label="Таблица заказов"><table>
         <thead><tr><th>Заказ</th><th>Клиент</th><th>Доставка</th><th>Товар</th><th>Сумма</th><th>Источник</th><th>Статус и оплата</th></tr></thead>
         <tbody id="order-rows"></tbody>

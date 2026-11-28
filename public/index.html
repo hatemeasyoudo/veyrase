@@ -241,7 +241,8 @@ body.bag-open .bag{transform:none;visibility:visible}
 .payment-summary p{display:flex;justify-content:space-between;gap:10px}
 .payment-summary strong{color:var(--fg)}
 .payment-choices,#cryptoInstructions{display:grid;gap:10px;margin:14px 0}
-#cryptoInstructions[hidden]{display:none}
+#cryptoTransferDetails{display:grid;gap:10px}
+#cryptoInstructions[hidden],#cryptoTransferDetails[hidden]{display:none}
 #cryptoForm select{padding:10px;background:#101010;border:1px solid #56565a;color:var(--fg);width:100%;font:inherit}
 #cryptoForm input[readonly]{font-family:var(--mono);font-size:14px}
 #cardDetails summary{cursor:pointer;font-size:13px;color:var(--fg2);padding:8px 0}
@@ -526,17 +527,19 @@ src="https://www.facebook.com/tr?id=1498563605525679&ev=PageView&noscript=1"
               </select>
             </label>
             <div id="cryptoInstructions" hidden>
-              <p>Send only USDT on <strong id="networkLabel"></strong>. Send the exact amount below, with network fees paid separately. We price 1 USDT at 1 USD and apply a discount under one cent to identify your order.</p>
+              <div id="cryptoTransferDetails">
+              <p>Send only USDT on <strong id="networkLabel"></strong>. Send the exact amount below, with network fees paid separately. The checkout rate is 1 USD = 1 USDT.</p>
               <label>Recipient receives (USDT)<input id="cryptoAmount" readonly></label>
               <button type="button" class="btn-line" data-copy="cryptoAmount">Copy amount</button>
               <label>Recipient wallet<input id="cryptoWallet" readonly spellcheck="false"></label>
               <button type="button" class="btn-line" data-copy="cryptoWallet">Copy address</button>
-              <p>If your wallet rounds the amount, use the card option before sending.</p>
+              </div>
               <label>Transaction ID (hash or signature)<input id="cryptoTx" maxlength="100" required autocapitalize="none" autocomplete="off" spellcheck="false"></label>
               <button type="submit" class="btn-metal">Submit transfer for review</button>
             </div>
           </form>
         </div>
+        <p id="cryptoWholeNote" hidden>USDT is available on whole-dollar orders. Please use Card / Apple Pay / Revolut for this total.</p>
         <button type="button" class="btn-line" id="correctCrypto" hidden>Correct transfer details</button>
         <p class="form-status" id="paymentStatus" role="status"></p>
       </section>
@@ -851,7 +854,12 @@ function saveReceipt(order) {
 
 function showPaymentState(state) {
   $("#paymentPending").hidden = state !== "pending";
-  $("#correctCrypto").hidden = !(state === "reported" && receipt.cryptoNetwork);
+  const fractional = (receipt.total ?? receipt.subtotal) % 100 !== 0;
+  const legacyReport = state === "pending" && fractional && !!receipt.cryptoQuote;
+  $("#payCrypto").hidden = fractional;
+  $("#cryptoWholeNote").hidden = state !== "pending" || !fractional;
+  $("#correctCrypto").hidden = !legacyReport && !(state === "reported" && receipt.cryptoNetwork);
+  $("#correctCrypto").textContent = legacyReport ? "Report a transfer already sent" : "Correct transfer details";
   if (state !== "pending") setCryptoOpen(false);
   paymentMessage.textContent = ({
     checking: "Checking payment status…",
@@ -981,6 +989,7 @@ $("#payCrypto").addEventListener("click", async event => {
     await updatePayment(order, { action: "prepareCrypto" });
     if (receipt.reference !== order.reference || receipt.paymentStatus !== "pending") return;
     if (!receipt.cryptoQuote) throw new Error("Crypto is currently unavailable. Please use the card option.");
+    $("#cryptoTransferDetails").hidden = false;
     setCryptoOpen(true);
     renderNetwork();
     $("#cryptoNetwork").focus();
@@ -1006,9 +1015,10 @@ for (const button of $$("[data-copy]")) {
 }
 
 $("#correctCrypto").addEventListener("click", () => {
-  $("#cryptoNetwork").value = receipt.cryptoNetwork;
+  $("#cryptoTransferDetails").hidden = true;
+  $("#cryptoNetwork").value = receipt.cryptoNetwork || "";
   renderNetwork();
-  $("#cryptoTx").value = receipt.cryptoTx;
+  $("#cryptoTx").value = receipt.cryptoTx || "";
   setCryptoOpen(true);
   $("#cryptoTx").focus();
 });

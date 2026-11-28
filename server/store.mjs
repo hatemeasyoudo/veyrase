@@ -202,24 +202,19 @@ const cryptoWallets = {
 };
 
 async function prepareQuote(client, order, now) {
-  if (order.shipping.cryptoQuote) return order.shipping.cryptoQuote;
   const cents = orderAmounts(order).total;
-  // Orders with the same USD total share 9,999 sub-cent amounts. Serialize allocation.
-  await client.query('SELECT pg_advisory_xact_lock(184416, $1::int)', [cents]);
-  const { rows } = await client.query(`SELECT shipping->'cryptoQuote'->>'micros' AS micros
-    FROM veyrase.orders WHERE status = 'pending' AND shipping ? 'cryptoQuote'
-      AND subtotal + COALESCE((shipping->>'deliveryFee')::int, 0) = $1`, [cents]);
-  const used = new Set(rows.map(row => Number(row.micros)));
-  const start = Math.floor(Math.random() * 9999);
-  for (let step = 0; step < 9999; step++) {
-    const micros = cents * 10000 - 1 - ((start + step) % 9999);
-    if (used.has(micros)) continue;
-    const quote = { micros, amount: (micros / 1000000).toFixed(6), issuedAt: now, wallets: cryptoWallets };
-    await client.query(`UPDATE veyrase.orders SET shipping = jsonb_set(shipping, '{cryptoQuote}', $1::jsonb)
-      WHERE id = $2`, [JSON.stringify(quote), order.id]);
-    return quote;
+  if (cents % 100 !== 0) {
+    throw new HttpError(409, 'USDT is available for whole-dollar totals. Please use the card option for this order.');
   }
-  throw new HttpError(503, 'Crypto is currently unavailable for this total. Please use the card option.');
+  const amount = String(cents / 100);
+  const previous = order.shipping.cryptoQuote;
+  if (previous?.amount === amount) return previous;
+  const quote = { amount, issuedAt: now, wallets: cryptoWallets };
+  // A buyer may already have sent the exact amount displayed by the previous checkout.
+  if (previous) quote.previous = { amount: previous.amount, issuedAt: previous.issuedAt, wallets: previous.wallets };
+  await client.query(`UPDATE veyrase.orders SET shipping = jsonb_set(shipping, '{cryptoQuote}', $1::jsonb)
+    WHERE id = $2`, [JSON.stringify(quote), order.id]);
+  return quote;
 }
 
 function normalizeCryptoTx(network, value) {
@@ -361,10 +356,12 @@ const returnTransitions = {
 async function listRecords(db, kind, url) {
   const offset = Number(url.searchParams.get('offset') || 0);
   if (!Number.isSafeInteger(offset) || offset < 0) throw new HttpError(400, 'Invalid page.');
+  const unpaid = kind === 'orders' && url.searchParams.get('view') === 'unpaid';
   const sql = kind === 'orders'
     ? `SELECT o.id, o.name, o.email, o.size_id, o.qty, o.subtotal, o.currency, o.status, o.created_at, o.paid_at,
           o.shipping, o.payment_reported_at, o.payment_payer, o.payment_payer_reference, o.payment_transaction_id,
           v.source FROM veyrase.orders o LEFT JOIN veyrase.visitors v ON v.id = o.visitor_id
+          ${unpaid ? "WHERE o.shipping IS NOT NULL AND o.status = 'pending' AND o.payment_reported_at IS NULL AND o.paid_at IS NULL" : ''}
           ORDER BY o.created_at DESC, o.id LIMIT 51 OFFSET $1`
     : 'SELECT id, order_ref, email, reason, status, created_at FROM veyrase.returns ORDER BY created_at DESC, id LIMIT 51 OFFSET $1';
   const { rows } = await db.query(sql, [offset]);

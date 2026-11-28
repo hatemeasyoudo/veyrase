@@ -121,6 +121,9 @@ function statusControl(row, record, kind) {
     slot.append(make('small', 'Сумма криптосчёта: ' + quote.amount + ' USDT'));
     slot.append(make('small', 'Счёт выдан (UTC): ' + new Date(quote.issuedAt).toISOString().replace('T', ' ').slice(0, 19)));
   }
+  if (quote?.previous && (!record.payment_reported_at || network)) {
+    slot.append(make('small', 'Ранее выданный счёт: ' + quote.previous.amount + ' USDT от ' + new Date(quote.previous.issuedAt).toISOString()));
+  }
   if (network) {
     const ethereum = network === 'ethereum';
     slot.append(make('small', 'Сеть: ' + (ethereum ? 'Ethereum (ERC-20)' : 'Solana (SPL)')));
@@ -155,7 +158,8 @@ function statusControl(row, record, kind) {
     let transactionId;
     if (status === 'paid') {
       if (network) {
-        const verified = confirm(`Подтвердить заказ ${record.id}? Проверьте в обозревателе, что перевод завершён после выдачи счёта, токен и сеть совпадают и на указанный кошелёк поступило ровно ${quote.amount} USDT.`);
+        const previous = quote.previous ? ` Если покупатель оплатил прежний счёт, сверьте ${quote.previous.amount} USDT и время выдачи того счёта.` : '';
+        const verified = confirm(`Подтвердить заказ ${record.id}? Проверьте в обозревателе, что перевод завершён после выдачи счёта, токен и сеть совпадают и на указанный кошелёк поступило ровно ${quote.amount} USDT.${previous} При совпадении сумм у разных заказов проверьте привязку перевода к покупателю (например, подпись отправителя с номером заказа).`);
         if (!verified) { select.value = ''; return; }
         transactionId = record.payment_payer_reference;
       } else if (record.shipping) {
@@ -176,7 +180,7 @@ function statusControl(row, record, kind) {
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({ status, transactionId })
       });
-      if (tab === kind) await load();
+      if (tab === kind || (tab === 'unpaid' && kind === 'orders')) await load();
     } catch (error) {
       notice.textContent = error.message;
       select.value = '';
@@ -208,7 +212,7 @@ function paintRecords(kind, data) {
     statusControl(row, item, kind);
     tbody.append(row);
   }
-  empty(tbody, kind === 'orders' ? 7 : 5, kind === 'orders' ? 'Заказов пока нет.' : 'Заявок пока нет.');
+  empty(tbody, kind === 'orders' ? 7 : 5, tab === 'unpaid' ? 'Неоплаченных корзин нет.' : kind === 'orders' ? 'Заказов пока нет.' : 'Заявок пока нет.');
   section.querySelector('[data-page="-1"]').disabled = offset === 0;
   section.querySelector('[data-page="1"]').disabled = !data.more;
 }
@@ -225,8 +229,9 @@ async function load() {
       const data = await api('pricing');
       if (id === requestSequence) paintPricing(data);
     } else {
-      const data = await api(view + '?offset=' + offset);
-      if (id === requestSequence) paintRecords(view, data);
+      const kind = view === 'unpaid' ? 'orders' : view;
+      const data = await api(kind + '?offset=' + offset + (view === 'unpaid' ? '&view=unpaid' : ''));
+      if (id === requestSequence) paintRecords(kind, data);
     }
     if (id === requestSequence) notice.textContent = '';
   } catch (error) {
@@ -237,10 +242,18 @@ async function load() {
 for (const button of tabs) {
   button.addEventListener('click', () => {
     tab = button.dataset.tab;
+    $('#orders-heading').textContent = tab === 'unpaid' ? 'Неоплаченные корзины' : 'Заказы';
+    $('#unpaid-hint').hidden = tab !== 'unpaid';
     offset = 0;
+    if (tab === 'orders' || tab === 'unpaid') {
+      $('#order-rows').replaceChildren();
+      for (const pager of document.querySelectorAll('#orders [data-page]')) pager.disabled = true;
+    }
     for (const candidate of tabs) {
       const active = candidate === button;
-      $('#' + candidate.dataset.tab).hidden = !active;
+      if (candidate.dataset.tab !== 'unpaid') {
+        $('#' + candidate.dataset.tab).hidden = !(active || (tab === 'unpaid' && candidate.dataset.tab === 'orders'));
+      }
       if (active) candidate.setAttribute('aria-current', 'page');
       else candidate.removeAttribute('aria-current');
     }
