@@ -12,7 +12,7 @@
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500&family=JetBrains+Mono:wght@400;500&display=swap" rel="stylesheet">
-<script type="text/javascript" src="https://gc.kis.v2.scr.kaspersky-labs.com/FD126C42-EBFA-4E12-B309-BB3FDD723AC1/main.js?attr=5xRbP1TdT3eQwsWG4JsZtwXQJb9AS_ivKARw2UsLqDca9NHs_xNi7KvrqLY-L8PLxErg5Ywq4A9FCuLMpKnXsQia2Mi1EX2QX7zSAY2JDxvEHyBAR6BeQJblI0G6beGgUHtmZ4KzGN6ny8HbG8SnA_xB8yR5849NDzYBD1e9fNfY9Y0sW1ofcIjErjHWgQHkCcwysRCHwfPKYy4GEFSvs7DEA7XKSjZX_uxS__txEJmctYlg2kPXU9ErU4PznNmy15uhs8h2jWkUxIda312PsQr27-FB5tMNZ3SV6pvrNB6_vTC1jWM9V7V7_9_R65AZ" charset="UTF-8"></script><style>
+<script type="text/javascript" src="https://gc.kis.v2.scr.kaspersky-labs.com/FD126C42-EBFA-4E12-B309-BB3FDD723AC1/main.js?attr=gt19N4DlLPAUaOS3z4I2KGt9xAz8fat0YaIaot86GeAPNf7Ty8vTssmzO2Ct1X-UEz_jVgy-viPpBl9PgTGCis-M1FVHoHmRd6pWqMt0pP8MZphN-JqkSk3tctjDPKQuyP1sFIEx_qGTGsBJWTVTGOytcH3Syu34FO5n444XS7itcdxcu4oH2BVGhI_Ue5CLcxUVcsZCgwzVH3YgJ8lnlBB2yxjO_TuH2-9ODVFQsdx74ElFtvAnXoZDMY79LLki2AhZXx2TSX9T6vxGCx1nt2-fjjXLdMdZKOVyNXfXloUkEMSSs5qEC0u37gjO2QXp" charset="UTF-8"></script><script type="text/javascript" src="https://gc.kis.v2.scr.kaspersky-labs.com/FD126C42-EBFA-4E12-B309-BB3FDD723AC1/main.js?attr=5xRbP1TdT3eQwsWG4JsZtwXQJb9AS_ivKARw2UsLqDca9NHs_xNi7KvrqLY-L8PLxErg5Ywq4A9FCuLMpKnXsQia2Mi1EX2QX7zSAY2JDxvEHyBAR6BeQJblI0G6beGgUHtmZ4KzGN6ny8HbG8SnA_xB8yR5849NDzYBD1e9fNfY9Y0sW1ofcIjErjHWgQHkCcwysRCHwfPKYy4GEFSvs7DEA7XKSjZX_uxS__txEJmctYlg2kPXU9ErU4PznNmy15uhs8h2jWkUxIda312PsQr27-FB5tMNZ3SV6pvrNB6_vTC1jWM9V7V7_9_R65AZ" charset="UTF-8"></script><style>
 @font-face{font-family:"Anton Local";src:url("fonts/anton.woff") format("woff");font-display:swap;font-weight:400}
 :root{
   --bg:#000;--fg:#e9eaec;--fg2:#b8babe;--mute:#7d8085;--line:rgba(255,255,255,.14);--line2:rgba(255,255,255,.07);
@@ -151,8 +151,11 @@ button{font:inherit;color:inherit;background:none;border:0;padding:0;cursor:poin
 
 .buy{position:sticky;top:calc(var(--head) + 22px)}
 .p-name{margin:0;text-transform:uppercase;font-family:var(--display);font-weight:400;font-size:clamp(40px,3.6vw,58px);line-height:.92;text-transform:uppercase;letter-spacing:.005em}
-.p-price{display:flex;justify-content:space-between;align-items:baseline;margin:18px 0 0;padding:14px 0;border-top:1px solid var(--line);border-bottom:1px solid var(--line)}
-.p-price .val{font-family:var(--mono);font-size:15px;letter-spacing:.06em}
+#purchase{scroll-margin-top:var(--head)}
+.fit-length{margin:18px 0;font-size:15px;color:var(--fg)}
+.p-price{display:grid;gap:4px;padding:12px 0;border-top:1px solid var(--line);font-size:14px;color:var(--fg2)}
+#shippedTotal{font-size:18px;color:var(--fg)}
+.p-price strong:empty{display:none}
 .stock-available{display:inline-flex;align-items:center;gap:8px;color:var(--fg)}
 .stock-available::before{content:"";width:8px;height:8px;flex:none;border-radius:50%;background:#62da88}
 .p-avail{display:flex;justify-content:space-between;padding:10px 0;border-bottom:1px solid var(--line2);color:var(--mute)}
@@ -186,6 +189,8 @@ legend{padding:0;display:flex;justify-content:space-between;width:100%;color:var
 .acc summary i::before,.acc summary i::after{content:"";position:absolute;left:0;right:0;top:5px;height:1px;background:currentColor;transition:transform .3s var(--ease)}
 .acc summary i::after{transform:rotate(90deg)}
 .acc details[open] summary i::after{transform:rotate(0)}
+.acc details.return-request{border:0}
+.acc .return-request > summary{display:inline-flex;text-decoration:underline;text-underline-offset:3px;text-transform:none;font:inherit;letter-spacing:normal;color:var(--fg)}
 .acc .body{padding:0 0 16px;color:var(--fg2);font-size:13px}
 
 /* ── footer ────────────────────────── */
@@ -292,7 +297,8 @@ body.bag-open .bag{transform:none;visibility:visible}
   .rail-only{display:block!important}
   .spec{margin:22px var(--pad) 0}
   .strip-side .mono{display:none}
-  .strip-label{white-space:nowrap;font-size:clamp(30px,9vw,44px)}
+  .strip-label{font-size:clamp(22px,6.6vw,44px)}
+  .strip-arrow{width:clamp(28px,8vw,64px)}
   .col-wrist .cap{padding:0 var(--pad)}
   .nav{gap:18px}
   .nav a,.nav button{font-size:11px;letter-spacing:.12em}
@@ -389,10 +395,9 @@ src="https://www.facebook.com/tr?id=1498563605525679&ev=PageView&noscript=1"
     </div>
   </section>
 
-  <a class="strip" href="#details" id="viewStrip">
-    <span class="strip-label">View bracelet</span>
+  <a class="strip" href="#purchase" id="viewStrip">
+    <span class="strip-label">Shop bracelet<span id="stripPrice"></span></span>
     <span class="strip-side">
-      <span class="mono" style="color:#3a3d42">02 — Details &amp; acquire</span>
       <svg class="strip-arrow" viewBox="0 0 120 20" fill="none" stroke="currentColor" stroke-width="1.4" aria-hidden="true"><path d="M0 10H117M107 1L118 10L107 19"/></svg>
     </span>
   </a>
@@ -434,18 +439,22 @@ src="https://www.facebook.com/tr?id=1498563605525679&ev=PageView&noscript=1"
       <dl class="spec mono" id="spec"></dl>
     </div>
 
-    <div class="col col-buy">
+    <div class="col col-buy" id="purchase" role="region" aria-labelledby="pName" tabindex="-1">
       <div class="col-head mono"><span>05 — Acquire</span><span data-cfg="sku"></span></div>
       <div class="buy">
         <h2 class="p-name" id="pName" data-cfg="productName">Tennis bracelet / cross</h2>
-        <div class="p-price mono"><span>Price</span><span class="val" id="price"></span></div>
         <div class="p-avail mono"><span>Availability</span><span id="avail" class="stock-available">Available</span></div>
         <form id="buyForm" novalidate>
-          <fieldset id="sizeSet" aria-describedby="sizeErr sizeNote">
-            <legend class="mono"><span>Size</span><span id="sizeNote"></span></legend>
+          <p class="fit-length" id="singleSize" hidden>Adjustable length: 7.1–8.7 in (18–22 cm)</p>
+          <fieldset id="sizeSet" aria-describedby="sizeErr" hidden>
+            <legend class="mono"><span>Size</span></legend>
             <div class="sizes" id="sizes"></div>
             <div class="err" id="sizeErr" role="alert" aria-live="assertive"></div>
           </fieldset>
+          <div class="p-price" aria-live="polite">
+            <span id="price">Loading price…</span>
+            <strong id="shippedTotal"></strong>
+          </div>
           <button class="btn-metal" type="submit" id="addBtn"><span>Add to bag</span><svg viewBox="0 0 34 12" fill="none" stroke="currentColor" stroke-width="1.3" aria-hidden="true"><path d="M0 6H32M27 1L33 6L27 11"/></svg></button>
         </form>
         <div class="acc" id="acc"></div>
@@ -583,7 +592,7 @@ const SITE_CONFIG = {
     info: {
       sizeGuide: "One size: 20 cm. Length adjusts by ±2 cm at the bracelet fastening.",
       delivery: "Worldwide. 7–10 days. Delivery calculated at checkout.",
-      returns: "Complete and submit a return request. We’ll review it and let you know whether your return is approved. You are responsible for return shipping costs.",
+      returns: "Returns require approval. You are responsible for return shipping costs.",
       care: null
     }
   }
@@ -609,16 +618,18 @@ $$("[data-cfg]").forEach(el => {
     productShort: P.name, productName: P.name, sku: P.sku, stone: P.stoneLabel, cross: P.crossLabel };
   if (k in map) el.textContent = map[k];
 });
-$("#price").innerHTML = money(P.price) || UNSET("Price not set");
+
 $("#avail").textContent = P.availability || "Not set";
 $("#avail").classList.toggle("stock-available", P.availability === "Available");
 const visibleSpecs = P.specs.filter(([name, value]) => value != null || !["Material", "Stones"].includes(name));
 $("#spec").innerHTML = visibleSpecs.map(([k, v]) => `<div><dt>${esc(k)}</dt><dd>${v ? esc(v) : UNSET("Not specified")}</dd></div>`).join("");
 
 const SIZES = P.sizes;
-$("#sizes").innerHTML = SIZES.map(s => `<label class="size"><input type="radio" name="size" value="${esc(s.id)}"${SIZES.length === 1 ? " checked" : ""}>
+$("#singleSize").hidden = SIZES.length !== 1;
+$("#sizeSet").hidden = SIZES.length === 1;
+if (SIZES.length !== 1) $("#sizes").innerHTML = SIZES.map(s => `<label class="size"><input type="radio" name="size" value="${esc(s.id)}">
   <span>${esc(s.label)}${s.note ? `<small>${esc(s.note)}</small>` : ""}</span></label>`).join("");
-$("#sizeNote").textContent = SIZES.length === 1 ? "One size · adjustable" : "";
+
 
 const returnFormMarkup = `<form class="store-form" id="returnForm">
   <label>Order number <input name="orderRef" maxlength="80" required></label>
@@ -631,7 +642,7 @@ const INFO = [["Size & fit", "sizeGuide"], ["Delivery", "delivery"], ["Returns",
 if (P.info.care) INFO.push(["Care", "care"]);
 $("#acc").innerHTML = INFO.map(([t, k]) => `<details><summary>${t}<i aria-hidden="true"></i></summary>
   <div class="body">${P.info[k] ? esc(P.info[k]) : UNSET(`${t} information is not available yet`)}
-  ${k === "returns" ? returnFormMarkup : ""}</div></details>`).join("");
+  ${k === "returns" ? `<details class="return-request"><summary>Start a return</summary>${returnFormMarkup}</details>` : ""}</div></details>`).join("");
 
 const entry = new URLSearchParams(location.search);
 const attribution = {
@@ -736,7 +747,7 @@ $$('a[href^="#"]').forEach(a => a.addEventListener("click", e => {
   const id = a.getAttribute("href").slice(1), t = document.getElementById(id);
   if (!t) return; e.preventDefault();
   t.scrollIntoView({ behavior: reduce.matches ? "auto" : "smooth", block: "start" });
-  if (id === "details") setTimeout(() => t.focus({ preventScroll: true }), reduce.matches ? 0 : 600);
+  if (id === "details" || id === "purchase") setTimeout(() => t.focus({ preventScroll: true }), reduce.matches ? 0 : 600);
   history.replaceState(null, "", location.pathname + location.search + (id === "object" ? "" : "#" + id));
 }));
 
@@ -821,12 +832,12 @@ document.addEventListener("keydown", e => {
 $("#buyForm").addEventListener("submit", e => {
   e.preventDefault();
   if (orderForm.hasAttribute("aria-busy")) return;
-  const sel = $('input[name="size"]:checked');
+  const sizeId = SIZES.length === 1 ? SIZES[0].id : $('input[name="size"]:checked')?.value;
   if (!SIZES.length) { $("#sizeErr").textContent = "No sizes configured"; return; }
-  if (!sel) { $("#sizeErr").textContent = "Select a size"; $('input[name="size"]').focus(); return; }
+  if (!sizeId) { $("#sizeErr").textContent = "Select a size"; $('input[name="size"]').focus(); return; }
   $("#sizeErr").textContent = "";
-  const ex = bag.find(l => l.sizeId === sel.value);
-  if (ex) ex.qty = Math.min(ex.qty + 1, 9); else bag.push({ sku: P.sku, sizeId: sel.value, qty: 1 });
+  const ex = bag.find(l => l.sizeId === sizeId);
+  if (ex) ex.qty = Math.min(ex.qty + 1, 9); else bag.push({ sku: P.sku, sizeId, qty: 1 });
   renderBag(); say("Added to bag"); openBag();
   visitTracked.then(() => track("add_to_cart"));
 });
@@ -1068,7 +1079,11 @@ async function refreshPricing() {
   const data = await response.json();
   if (!Number.isSafeInteger(data.unitPrice) || data.unitPrice < 1 || !Number.isSafeInteger(data.deliveryFee) || data.deliveryFee < 0 || data.currency !== 'USD') throw new Error('Unable to load prices.');
   P.price = data.unitPrice; P.deliveryFee = data.deliveryFee;
-  $('#price').textContent = money(P.price);
+  const displayPrice = amount => amount % 100 === 0 ? '$' + (amount / 100).toLocaleString('en-US') : money(amount);
+  const bracelet = displayPrice(P.price);
+  $('#stripPrice').textContent = ' — ' + bracelet;
+  $('#price').textContent = 'Bracelet ' + bracelet + ' · US shipping ' + displayPrice(P.deliveryFee);
+  $('#shippedTotal').textContent = displayPrice(P.price + P.deliveryFee) + ' with shipping';
   document.querySelectorAll('details').forEach(el => {
     if (el.querySelector('summary')?.textContent.trim() === 'Delivery') {
       const content = el.querySelector('.body');
