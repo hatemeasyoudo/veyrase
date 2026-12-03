@@ -124,6 +124,20 @@ async function visit(request, db, data, now) {
   return json({ ok: true }, 200, tracker.cookie);
 }
 
+function orderContact(platform, input) {
+  if (platform !== 'telegram' && platform !== 'instagram') {
+    throw new HttpError(400, 'Choose Telegram or Instagram for order updates.');
+  }
+  const username = typeof input === 'string' ? input.trim().replace(/^@/, '') : '';
+  const telegram = platform === 'telegram';
+  const pattern = telegram ? /^[a-z0-9_]{1,32}$/i : /^[a-z0-9._]{1,30}$/i;
+  if (!pattern.test(username) || !/[a-z0-9_]/i.test(username)) {
+    const name = telegram ? 'Telegram' : 'Instagram';
+    throw new HttpError(400, 'Enter your ' + name + ' username, for example @username.');
+  }
+  return { platform, username };
+}
+
 async function newOrder(request, db, data, now) {
   const key = requestId(data.requestId);
   const shipping = {
@@ -163,6 +177,7 @@ async function newOrder(request, db, data, now) {
       if (previous.rows[0].email !== email) throw new HttpError(409, 'Refresh the page before sending a new order.');
       return previous.rows[0];
     }
+    shipping.contact = orderContact(data.contactPlatform, data.contactHandle);
     // Savepoint keeps checkout usable before the additive settings migration is installed.
     await client.query('SAVEPOINT pricing_read');
     const usdPrices = await readPricing(client, true);

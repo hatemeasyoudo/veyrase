@@ -519,6 +519,14 @@ src="https://www.facebook.com/tr?id=1498563605525679&ev=PageView&noscript=1"
         </div>
         <label>Email <input name="email" type="email" autocomplete="email" maxlength="254" required></label>
         <label>Phone with country code <input name="phone" type="tel" autocomplete="shipping tel" maxlength="35" required></label>
+        <label>Where can we contact you?
+          <select name="contactPlatform" required>
+            <option value="">Choose Telegram or Instagram</option>
+            <option value="telegram">Telegram</option>
+            <option value="instagram">Instagram</option>
+          </select>
+        </label>
+        <label>Your username <input name="contactHandle" type="text" placeholder="@username" autocomplete="off" autocapitalize="none" spellcheck="false" maxlength="33" required></label>
         <label>Country <select name="country" autocomplete="shipping country-name" required></select></label>
         <label>City <input name="city" autocomplete="shipping address-level2" maxlength="100" required></label>
         <label>State / region (if applicable) <input name="region" autocomplete="shipping address-level1" maxlength="100"></label>

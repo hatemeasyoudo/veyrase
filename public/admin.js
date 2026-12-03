@@ -200,6 +200,17 @@ function paintRecords(kind, data) {
     if (kind === 'orders') {
       const contact = cell(row, item.name, item.email);
       if (item.shipping?.phone) contact.append(make('small', item.shipping.phone));
+      const social = item.shipping?.contact;
+      if (social?.username && ['telegram', 'instagram'].includes(social.platform)) {
+        const telegram = social.platform === 'telegram';
+        const link = make('a', (telegram ? 'Telegram' : 'Instagram') + ' · @' + social.username);
+        link.href = (telegram ? 'https://t.me/' : 'https://www.instagram.com/') + encodeURIComponent(social.username);
+        link.target = '_blank';
+        link.rel = 'noopener noreferrer';
+        const line = make('small');
+        line.append(link);
+        contact.append(line);
+      }
       shippingCell(row, item.shipping);
       cell(row, item.qty + ' × ' + item.size_id + ' cm');
       const range = item.totalMax != null;
