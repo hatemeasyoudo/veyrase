@@ -319,6 +319,16 @@ body.bag-open .bag{transform:none;visibility:visible}
 .market-options button,.store-form select{padding:10px 12px;border:1px solid #626262;background:#101010;color:#fff;text-align:left;font:inherit;min-height:44px}
 .market-options button:hover,.market-options button:focus-visible{background:#292929}
 @media(max-width:400px){.nav{gap:10px}.nav a,.nav button{font-size:10px}}
+html:lang(ru) .hero-title{font-family:Impact,"Arial Narrow",Arial,sans-serif;font-weight:900;font-size:clamp(48px,min(7.5vw,16vh),160px);line-height:1}
+@media (max-width:820px),(max-aspect-ratio:11/10){
+  html:lang(ru) .hero-title{display:block;font-size:clamp(40px,11vw,100px)}
+  html:lang(ru) .hero-title .ln:first-child{font-size:1em}
+}
+@media (max-width:480px){
+  html:lang(ru) .nav{gap:9px}
+  html:lang(ru) .nav a,html:lang(ru) .nav button{font-size:10px;letter-spacing:.04em}
+  html:lang(ru) .strip-label{font-size:clamp(18px,5.1vw,25px)}
+}
 </style>
 
   
@@ -530,11 +540,11 @@ src="https://www.facebook.com/tr?id=1498563605525679&ev=PageView&noscript=1"
           <p id="paymentDeliveryRow" hidden><span>Delivery</span><strong id="paymentDelivery"></strong></p>
           <p><span>Total to pay</span><strong id="paymentTotal"></strong></p>
         </div>
-        <div id="dmPayment" hidden lang="ru">
-          <p>Напишите нам в Instagram или TikTok и укажите номер заказа выше. В переписке мы согласуем оплату<span id="dmDelivery"></span>.</p>
+        <div id="dmPayment" hidden>
+          <p>Message us on Instagram or TikTok with the order number above. We’ll confirm payment details<span id="dmDelivery"></span>.</p>
           <div class="payment-choices">
-            <a class="btn-metal" href="https://www.instagram.com/veyrase.store/" target="_blank" rel="noopener noreferrer">Написать в Instagram</a>
-            <a class="btn-line" href="https://www.tiktok.com/@veyrase" target="_blank" rel="noopener noreferrer">Открыть TikTok</a>
+            <a class="btn-metal" href="https://www.instagram.com/veyrase.store/" target="_blank" rel="noopener noreferrer">Message us on Instagram</a>
+            <a class="btn-line" href="https://www.tiktok.com/@veyrase" target="_blank" rel="noopener noreferrer">Open TikTok</a>
           </div>
         </div>
         <div id="paymentPending" hidden>
@@ -624,6 +634,7 @@ const SITE_CONFIG = {
   }
 };
 </script>
+<script src="/store-locale.js"></script>
 <script>
 document.documentElement.classList.add("js");
 (() => {
@@ -637,6 +648,8 @@ const UNSET = t => `<span class="unset">${esc(t || "Not set")}</span>`;
 /* ── config → page ─────────────────────────────────────────────── */
 const marketLabels = { US: "США", EU: "ЕС", RU: "Россия", BY: "Беларусь" };
 let market = null;
+const t = storeLocale.text;
+const isRussian = () => market === "RU" || market === "BY";
 const marketKey = "veyrase-market.v1";
 try {
   const saved = localStorage.getItem(marketKey);
@@ -651,7 +664,7 @@ function amountRange(min, max, currency) {
   return max == null ? money(min, currency) : money(min, currency) + " – " + money(max, currency);
 }
 function shippingText(min, max, currency) {
-  if (min === 0 && max == null) return currency === "USD" ? "Free" : "Бесплатно";
+  if (min === 0 && max == null) return t("Free");
   return amountRange(min, max, currency);
 }
 
@@ -722,7 +735,7 @@ function submitForm(form, status, path, collect, done) {
     if (button.disabled) return;
     button.disabled = true;
     form.setAttribute("aria-busy", "true");
-    status.textContent = "Sending…";
+    status.textContent = t("Sending…");
     const fields = Object.fromEntries(new FormData(form));
     try {
       const submittedKey = requestKey ||= crypto.randomUUID();
@@ -739,7 +752,7 @@ function submitForm(form, status, path, collect, done) {
       done(result, submittedKey);
     } catch (error) {
       if (path === '/api/orders' && error.status === 409) await refreshPricing().catch(() => {});
-      status.textContent = error.message || "Could not send. Please try again.";
+      status.textContent = storeLocale.error(error.message);
     } finally {
       button.disabled = false;
       form.removeAttribute("aria-busy");
@@ -747,7 +760,7 @@ function submitForm(form, status, path, collect, done) {
   });
 }
 submitForm($("#returnForm"), $("#returnStatus"), "/api/returns", fields => fields, ({ reference }) => {
-  $("#returnStatus").textContent = `Request received. Your reference is ${reference}.`;
+  $("#returnStatus").textContent = isRussian() ? `Заявка на возврат принята. Номер заявки: ${reference}.` : `Request received. Your reference is ${reference}.`;
 });
 
 /* ── gallery ───────────────────────────────────────────────────── */
@@ -764,7 +777,8 @@ rail.addEventListener("scroll", () => {
   const r = rail.getBoundingClientRect(); let best = 0, bd = 1e9;
   railItems.forEach((el, i) => { const b = el.getBoundingClientRect(); const d = Math.abs(b.left + b.width / 2 - (r.left + r.width / 2)); if (d < bd) { bd = d; best = i; } });
   $("#railCount").textContent = `0${best + 1} / 0${railItems.length}`;
-  $("#railCap").textContent = `Fig. 03 — ${railNames[best]}`;
+  rail.dataset.slide = best;
+  $("#railCap").textContent = t(`Fig. 03 — ${railNames[best]}`);
 }, { passive: true });
 
 /* wrist motion plate: plays only when visible and motion is allowed */
@@ -804,7 +818,7 @@ const store = { get() {
   set(v) { try { localStorage.setItem("bag.v1", JSON.stringify(v)); } catch {} } };
 const bag = store.get().filter(l => l?.sku === P.sku && Number.isInteger(l.qty) && l.qty >= 1 && l.qty <= 9 && SIZES.some(s => s.id === l.sizeId));
 const bagEl = $("#bag"), scrim = $("#scrim"), bagBtn = $("#bagBtn");
-const say = t => { const a = $("#announce"); a.textContent = ""; setTimeout(() => a.textContent = t, 30); };
+const say = message => { const a = $("#announce"); a.textContent = ""; setTimeout(() => a.textContent = t(message), 30); };
 const bagSubtotal = () => bag.reduce((sum, line) => sum + line.qty * P.price, 0);
 
 function renderBag() {
@@ -814,16 +828,16 @@ function renderBag() {
     const s = SIZES.find(s => s.id === l.sizeId);
     return `<div class="line"><img src="assets/macro.webp" alt="">
       <div><h3>${esc(P.name)}</h3>
-        <div class="meta mono"><span>Size ${esc(s ? s.label : "—")}</span><span>${money(P.price) || "Price not set"}</span></div>
-        <div class="row"><div class="qty" role="group" aria-label="Quantity">
-          <button type="button" data-a="dec" data-i="${i}" aria-label="Decrease quantity">−</button>
+        <div class="meta mono"><span>${t("Size")} ${esc(s ? t(s.label) : "—")}</span><span>${money(P.price) || "Price not set"}</span></div>
+        <div class="row"><div class="qty" role="group" aria-label="${t('Quantity')}">
+          <button type="button" data-a="dec" data-i="${i}" aria-label="${t('Decrease quantity')}">−</button>
           <output aria-live="polite">${l.qty}</output>
-          <button type="button" data-a="inc" data-i="${i}" aria-label="Increase quantity">+</button></div>
-          <button type="button" class="rm" data-a="rm" data-i="${i}">Remove</button></div></div></div>`;
-  }).join("") : `<p class="bag-empty mono">Your bag is empty.</p>`;
+          <button type="button" data-a="inc" data-i="${i}" aria-label="${t('Increase quantity')}">+</button></div>
+          <button type="button" class="rm" data-a="rm" data-i="${i}">${t("Remove")}</button></div></div></div>`;
+  }).join("") : `<p class="bag-empty mono">${t("Your bag is empty.")}</p>`;
   const amount = bagSubtotal();
   const sub = P.price == null ? null : money(amount);
-  $("#subtotal").innerHTML = bag.length ? (sub || UNSET("Price not set")) : "—";
+  $("#subtotal").innerHTML = bag.length ? (sub || UNSET(t("Price not set"))) : "—";
   $("#bagDeliveryRow").hidden = !bag.length;
   $("#bagTotalRow").hidden = !bag.length;
   const delivery = shippingText(P.deliveryFee, P.deliveryFeeMax, P.currency);
@@ -876,8 +890,8 @@ $("#buyForm").addEventListener("submit", e => {
   e.preventDefault();
   if (orderForm.hasAttribute("aria-busy")) return;
   const sizeId = SIZES.length === 1 ? SIZES[0].id : $('input[name="size"]:checked')?.value;
-  if (!SIZES.length) { $("#sizeErr").textContent = "No sizes configured"; return; }
-  if (!sizeId) { $("#sizeErr").textContent = "Select a size"; $('input[name="size"]').focus(); return; }
+  if (!SIZES.length) { $("#sizeErr").textContent = t("No sizes configured"); return; }
+  if (!sizeId) { $("#sizeErr").textContent = t("Select a size"); $('input[name="size"]').focus(); return; }
   $("#sizeErr").textContent = "";
   const ex = bag.find(l => l.sizeId === sizeId);
   if (ex) ex.qty = Math.min(ex.qty + 1, 9); else bag.push({ sku: P.sku, sizeId, qty: 1 });
@@ -909,26 +923,26 @@ function saveReceipt(order) {
 function showPaymentState(state) {
   const dm = receipt.currency !== "USD";
   $("#dmPayment").hidden = !dm || state !== "pending";
-  $("#dmDelivery").textContent = receipt.currency === "RUB" ? " и точную стоимость доставки" : "";
+  $("#dmDelivery").textContent = receipt.currency === "RUB" ? " " + t("and the final shipping cost") : "";
   $("#paymentPending").hidden = dm || state !== "pending";
   const fractional = (receipt.total ?? receipt.subtotal) % 100 !== 0;
   const legacyReport = state === "pending" && fractional && !!receipt.cryptoQuote;
   $("#payCrypto").hidden = fractional;
   $("#cryptoWholeNote").hidden = state !== "pending" || !fractional;
   $("#correctCrypto").hidden = !legacyReport && !(state === "reported" && receipt.cryptoNetwork);
-  $("#correctCrypto").textContent = legacyReport ? "Report a transfer already sent" : "Correct transfer details";
+  $("#correctCrypto").textContent = t(legacyReport ? "Report a transfer already sent" : "Correct transfer details");
   if (state !== "pending") setCryptoOpen(false);
-  paymentMessage.textContent = ({
+  paymentMessage.textContent = t(({
     checking: "Checking payment status…",
     reported: "Payment details received. We’ll check the transfer before preparing your order.",
     paid: "Payment confirmed.",
     cancelled: "This order was cancelled.",
     unavailable: "Could not check this order. Go back and try again."
-  })[state] || "";
+  })[state] || "");
 }
 
 function showPayment(state) {
-  checkoutTitle.textContent = receipt.currency === "USD" ? "Payment" : "Ваш заказ";
+  checkoutTitle.textContent = t(receipt.currency === "USD" ? "Payment" : "Your order");
   setCryptoOpen(false);
   $("#cryptoForm").reset();
   $("#cryptoInstructions").hidden = true;
@@ -940,7 +954,7 @@ function showPayment(state) {
   $("#paymentReference").textContent = receipt.reference;
   $("#paymentDeliveryRow").hidden = receipt.deliveryFee == null;
   $("#paymentDelivery").textContent = shippingText(receipt.deliveryFee, receipt.deliveryFeeMax, receipt.currency);
-  $("#paymentTotal").previousElementSibling.textContent = receipt.totalMax != null ? "Ориентировочно" : "Total";
+  $("#paymentTotal").previousElementSibling.textContent = t(receipt.totalMax != null ? "Estimated total" : "Total");
   $("#paymentTotal").textContent = amountRange(receipt.total ?? receipt.subtotal, receipt.totalMax, receipt.currency);
   paymentForm.reset();
   showPaymentState(state);
@@ -955,7 +969,7 @@ orderForm.elements.noPostalCode.addEventListener("change", event => {
 });
 $("#coBtn").addEventListener("click", () => {
   if (!bag.length) return;
-  checkoutTitle.textContent = "Shipping details";
+  checkoutTitle.textContent = t("Shipping details");
   paymentDetails.hidden = true;
   orderForm.hidden = false;
   orderInstructions.hidden = false;
@@ -1026,7 +1040,7 @@ function renderNetwork() {
   $("#cryptoTx").disabled = !wallet;
   $("#cryptoWallet").value = wallet || "";
   $("#cryptoAmount").value = wallet ? receipt.cryptoQuote.amount : "";
-  $("#networkLabel").textContent = network === "ethereum" ? "Ethereum mainnet (ERC-20)" : "Solana mainnet (SPL)";
+  $("#networkLabel").textContent = t(network === "ethereum" ? "Ethereum mainnet (ERC-20)" : "Solana mainnet (SPL)");
 }
 $("#cryptoNetwork").addEventListener("change", () => {
   $("#cryptoTx").value = "";
@@ -1044,7 +1058,7 @@ $("#payCrypto").addEventListener("click", async event => {
   const button = event.currentTarget;
   const order = receipt;
   button.disabled = true;
-  paymentMessage.textContent = "Preparing your USDT payment…";
+  paymentMessage.textContent = t("Preparing your USDT payment…");
   try {
     await updatePayment(order, { action: "prepareCrypto" });
     if (receipt.reference !== order.reference || receipt.paymentStatus !== "pending") return;
@@ -1054,7 +1068,7 @@ $("#payCrypto").addEventListener("click", async event => {
     renderNetwork();
     $("#cryptoNetwork").focus();
   } catch (error) {
-    paymentMessage.textContent = error.message;
+    paymentMessage.textContent = storeLocale.error(error.message);
   } finally {
     button.disabled = false;
   }
@@ -1065,11 +1079,11 @@ for (const button of $$("[data-copy]")) {
     const input = document.getElementById(button.dataset.copy);
     try {
       await navigator.clipboard.writeText(input.value);
-      paymentMessage.textContent = button.dataset.copy === "cryptoAmount" ? "Amount copied." : "Wallet address copied.";
+      paymentMessage.textContent = t(button.dataset.copy === "cryptoAmount" ? "Amount copied." : "Wallet address copied.");
     } catch {
       input.focus();
       input.select();
-      paymentMessage.textContent = "Selected. Use your device’s Copy command.";
+      paymentMessage.textContent = t("Selected. Use your device’s Copy command.");
     }
   });
 }
@@ -1087,7 +1101,7 @@ $("#cryptoForm").addEventListener("submit", async event => {
   const button = event.currentTarget.querySelector('button[type="submit"]');
   if (button.disabled) return;
   button.disabled = true;
-  paymentMessage.textContent = "Submitting transfer…";
+  paymentMessage.textContent = t("Submitting transfer…");
   try {
     await updatePayment(receipt, {
       action: "reportCrypto", network: $("#cryptoNetwork").value,
@@ -1095,7 +1109,7 @@ $("#cryptoForm").addEventListener("submit", async event => {
     });
     checkoutTitle.focus();
   } catch (error) {
-    paymentMessage.textContent = error.message;
+    paymentMessage.textContent = storeLocale.error(error.message);
   } finally {
     button.disabled = false;
   }
@@ -1106,12 +1120,12 @@ paymentForm.addEventListener("submit", async event => {
   const button = paymentForm.querySelector('button[type="submit"]');
   if (button.disabled) return;
   button.disabled = true;
-  paymentMessage.textContent = "Sending…";
+  paymentMessage.textContent = t("Sending…");
   try {
     await updatePayment(receipt, Object.fromEntries(new FormData(paymentForm)));
     if (!paymentDetails.hidden && bagEl.classList.contains("co")) checkoutTitle.focus();
   } catch (error) {
-    paymentMessage.textContent = error.message;
+    paymentMessage.textContent = storeLocale.error(error.message);
   } finally {
     button.disabled = false;
   }
@@ -1138,7 +1152,7 @@ async function refreshPricing() {
   const currentCountry = country.value;
   country.replaceChildren();
   if (data.countries.length > 1) country.add(new Option('Select country', ''));
-  data.countries.forEach(name => country.add(new Option(name, name)));
+  data.countries.forEach(name => country.add(new Option(isRussian() ? marketLabels[code] : name, name)));
   if (data.countries.includes(currentCountry)) country.value = currentCountry;
   const local = P.currency !== 'USD';
   const delivery = shippingText(P.deliveryFee, P.deliveryFeeMax, P.currency);
@@ -1148,8 +1162,8 @@ async function refreshPricing() {
   $('#price').textContent = (local ? 'Браслет ' : 'Bracelet ') + money(P.price) + (local ? ' · Доставка ' + destination + ' · ' : ' · ' + code + ' shipping · ') + delivery;
   $('#shippedTotal').textContent = local ? 'С доставкой · ' + total : total + ' with shipping';
   $('[data-info="delivery"]').textContent = local ? 'Доставка ' + destination + ' · ' + delivery + (code === 'RU' ? '. Точную сумму согласуем в личных сообщениях.' : '.') : code + ' · 7–10 days · ' + delivery + ' per order.';
-  $('#checkoutTotal').previousElementSibling.textContent = code === 'RU' ? 'Ориентировочно' : 'Total';
-  $('#bagTotalRow span').textContent = code === 'RU' ? 'Ориентировочно' : 'Total';
+  $('#checkoutTotal').previousElementSibling.textContent = t(code === 'RU' ? 'Estimated total' : 'Total');
+  $('#bagTotalRow span').textContent = t(code === 'RU' ? 'Estimated total' : 'Total');
   $('#checkoutHint').textContent = local ? 'После оформления вы получите номер заказа для согласования оплаты в личных сообщениях.' : 'Choose your payment method in the next step.';
   orderForm.querySelector('button[type="submit"]').textContent = local ? 'Оформить заказ' : 'Continue to payment';
   $('#addBtn').disabled = false;
@@ -1158,17 +1172,31 @@ async function refreshPricing() {
 function loadMarket(code) {
   market = code;
   try { localStorage.setItem(marketKey, code); } catch {}
-  marketButton.textContent = code;
-  marketButton.setAttribute('aria-label', 'Shipping destination: ' + marketLabels[code] + '. Change region');
+  storeLocale.select(code);
+  const local = isRussian();
+  marketButton.textContent = local ? ({ RU: 'РФ', BY: 'РБ' })[code] : code;
+  $('#marketTitle').textContent = local ? 'Куда доставить заказ?' : 'Shipping destination';
+  $('#marketHint').hidden = true;
+  $$('.market-options button').forEach(button => {
+    const names = local ? marketLabels : { EU: 'European Union', US: 'United States', RU: 'Russia', BY: 'Belarus' };
+    button.textContent = names[button.dataset.market];
+  });
+  const mode = $('#heroMode');
+  if (mode.dataset.mode) mode.textContent = t(mode.dataset.mode);
+  $('#railCap').textContent = t(`Fig. 03 — ${railNames[Number(rail.dataset.slide || 0)]}`);
+  for (const field of document.querySelectorAll('input,textarea,select')) field.setCustomValidity('');
+  for (const status of [orderStatus, paymentMessage, $('#returnStatus'), $('#sizeErr'), $('#announce')]) status.textContent = '';
+
+  marketButton.setAttribute('aria-label', local ? 'Страна доставки: ' + marketLabels[code] + '. Изменить' : 'Change shipping destination: ' + code);
   P.price = P.deliveryFee = P.deliveryFeeMax = null;
   $('#addBtn').disabled = true;
   $('#stripPrice').textContent = $('#shippedTotal').textContent = '';
-  $('#price').textContent = 'Loading price…';
-  $('[data-info="delivery"]').textContent = 'Loading…';
+  $('#price').textContent = t('Loading price…');
+  $('[data-info="delivery"]').textContent = t('Loading…');
   orderForm.dispatchEvent(new Event('input'));
   renderBag();
   refreshPricing().catch(() => {
-    if (market === code && P.price == null) $('#price').textContent = 'Выберите регион повторно · Select region to retry';
+    if (market === code && P.price == null) $('#price').textContent = t('Select region to retry');
   });
 }
 marketButton.addEventListener('click', () => { if (!orderForm.hasAttribute('aria-busy')) marketDialog.showModal(); });
@@ -1178,6 +1206,19 @@ marketDialog.querySelectorAll('[data-market]').forEach(button => button.addEvent
   marketDialog.close();
   marketButton.focus();
 }));
+storeLocale.bindPage();
+document.addEventListener('invalid', event => {
+  const field = event.target;
+  if (!isRussian() || !field.validity || field.validity.customError) return;
+  const message = field.validity.valueMissing ? 'Заполните это поле.' :
+    field.validity.typeMismatch && field.type === 'email' ? 'Введите корректный адрес электронной почты.' : 'Проверьте значение этого поля.';
+  field.setCustomValidity(message);
+}, true);
+for (const eventType of ['input', 'change']) {
+  document.addEventListener(eventType, event => {
+    if (event.target.setCustomValidity) event.target.setCustomValidity('');
+  });
+}
 if (market) loadMarket(market);
 else {
   $('#addBtn').disabled = true;
@@ -1212,7 +1253,7 @@ const visual = hero.querySelector(".hero-visual");
 const modeEl = document.getElementById("heroMode"), xyEl = document.getElementById("heroXY");
 const reduce = matchMedia("(prefers-reduced-motion: reduce)");
 const mobileScene = matchMedia("(max-width:820px), (max-aspect-ratio:11/10), (pointer:coarse)");
-const setMode = t => { modeEl.textContent = t; };
+const setMode = mode => { modeEl.dataset.mode = mode; modeEl.textContent = storeLocale.text(mode); };
 
 if ("IntersectionObserver" in window) {
   new IntersectionObserver(([entry]) => {
