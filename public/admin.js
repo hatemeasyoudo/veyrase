@@ -202,7 +202,12 @@ function paintRecords(kind, data) {
       if (item.shipping?.phone) contact.append(make('small', item.shipping.phone));
       shippingCell(row, item.shipping);
       cell(row, item.qty + ' × ' + item.size_id + ' cm');
-      cell(row, orderTotal(item), item.deliveryFee ? 'Доставка ' + orderTotal(item, item.deliveryFee) : null);
+      const range = item.totalMax != null;
+      const total = range ? orderTotal(item) + ' – ' + orderTotal(item, item.totalMax) : orderTotal(item);
+      const shipping = range ? 'Доставка по согласованию: ' + orderTotal(item, item.deliveryFee) + ' – ' + orderTotal(item, item.deliveryFeeMax)
+        : item.deliveryFee ? 'Доставка ' + orderTotal(item, item.deliveryFee) : 'Бесплатная доставка';
+      cell(row, total, item.shipping ? shipping : null);
+      if (['RUB', 'BYN'].includes(item.currency)) contact.append(make('small', 'Оплата через личные сообщения'));
       cell(row, sourceName(item.source));
     } else {
       cell(row, item.order_ref);

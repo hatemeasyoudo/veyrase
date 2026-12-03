@@ -311,6 +311,14 @@ body.bag-open .bag{transform:none;visibility:visible}
   .js .hero-title .ln>span{transform:none;opacity:1}
   .js .hero-meta,.js .hero-fig,.js .hero-foot{opacity:1}
 }
+.market-dialog{width:min(420px,calc(100% - 32px));padding:clamp(22px,5vw,36px);background:#101010;color:#fafafa;border:1px solid #525252}
+.market-dialog::backdrop{background:rgba(0,0,0,.8)}
+.market-dialog h2{margin:0 0 6px;font-size:clamp(22px,4vw,30px)}
+.market-dialog p{margin:0 0 20px;color:#c5c5c5}
+.market-options{display:grid;gap:8px}
+.market-options button,.store-form select{padding:10px 12px;border:1px solid #626262;background:#101010;color:#fff;text-align:left;font:inherit;min-height:44px}
+.market-options button:hover,.market-options button:focus-visible{background:#292929}
+@media(max-width:400px){.nav{gap:10px}.nav a,.nav button{font-size:10px}}
 </style>
 
   
@@ -360,9 +368,20 @@ src="https://www.facebook.com/tr?id=1498563605525679&ev=PageView&noscript=1"
   <nav class="nav" aria-label="Page">
     <a href="#object">Object 01</a>
     <a href="#details">Details</a>
+    <button id="marketButton" type="button" aria-haspopup="dialog" aria-controls="marketDialog">Region</button>
     <button type="button" id="bagBtn" aria-haspopup="dialog" aria-controls="bag" aria-expanded="false">Bag (<span id="bagCount">0</span>)</button>
   </nav>
 </header>
+<dialog id="marketDialog" class="market-dialog" aria-labelledby="marketTitle" aria-describedby="marketHint">
+  <h2 id="marketTitle">Куда доставить заказ?</h2>
+  <p id="marketHint" lang="en">Select your shipping destination</p>
+  <div class="market-options">
+    <button type="button" data-market="EU">ЕС · European Union</button>
+    <button type="button" data-market="US">США · United States</button>
+    <button type="button" data-market="RU">Россия</button>
+    <button type="button" data-market="BY">Беларусь</button>
+  </div>
+</dialog>
 
 <main id="main">
   <section class="hero" id="object" aria-labelledby="heroTitle">
@@ -490,7 +509,7 @@ src="https://www.facebook.com/tr?id=1498563605525679&ev=PageView&noscript=1"
         </div>
         <label>Email <input name="email" type="email" autocomplete="email" maxlength="254" required></label>
         <label>Phone with country code <input name="phone" type="tel" autocomplete="shipping tel" maxlength="35" required></label>
-        <label>Country <input name="country" autocomplete="shipping country-name" maxlength="100" required></label>
+        <label>Country <select name="country" autocomplete="shipping country-name" required></select></label>
         <label>City <input name="city" autocomplete="shipping address-level2" maxlength="100" required></label>
         <label>State / region (if applicable) <input name="region" autocomplete="shipping address-level1" maxlength="100"></label>
         <label>Street and house number <input name="street" autocomplete="shipping address-line1" maxlength="160" required></label>
@@ -501,7 +520,7 @@ src="https://www.facebook.com/tr?id=1498563605525679&ev=PageView&noscript=1"
           <p><span>Delivery</span><strong id="checkoutDelivery"></strong></p>
           <p><span>Total to pay</span><strong id="checkoutTotal"></strong></p>
         </div>
-        <p>Choose your payment method in the next step.</p>
+        <p id="checkoutHint">Choose your payment method in the next step.</p>
         <button type="submit" class="btn-metal">Continue to payment</button>
       </form>
       <p class="form-status" id="orderStatus" role="status"></p>
@@ -510,6 +529,13 @@ src="https://www.facebook.com/tr?id=1498563605525679&ev=PageView&noscript=1"
           <p><span>Order number</span><strong id="paymentReference"></strong></p>
           <p id="paymentDeliveryRow" hidden><span>Delivery</span><strong id="paymentDelivery"></strong></p>
           <p><span>Total to pay</span><strong id="paymentTotal"></strong></p>
+        </div>
+        <div id="dmPayment" hidden lang="ru">
+          <p>Напишите нам в Instagram или TikTok и укажите номер заказа выше. В переписке мы согласуем оплату<span id="dmDelivery"></span>.</p>
+          <div class="payment-choices">
+            <a class="btn-metal" href="https://www.instagram.com/veyrase.store/" target="_blank" rel="noopener noreferrer">Написать в Instagram</a>
+            <a class="btn-line" href="https://www.tiktok.com/@veyrase" target="_blank" rel="noopener noreferrer">Открыть TikTok</a>
+          </div>
         </div>
         <div id="paymentPending" hidden>
           <p>Choose a payment method. On Revolut, enter the USD total above and include your order number if a note is available.</p>
@@ -609,8 +635,25 @@ const esc = s => String(s).replace(/[&<>"]/g, c => ({ "&":"&amp;","<":"&lt;",">"
 const UNSET = t => `<span class="unset">${esc(t || "Not set")}</span>`;
 
 /* ── config → page ─────────────────────────────────────────────── */
-const money = minor => (P.price == null || !P.currency) ? null :
-  new Intl.NumberFormat("en", { style: "currency", currency: P.currency }).format(minor / 100);
+const marketLabels = { US: "США", EU: "ЕС", RU: "Россия", BY: "Беларусь" };
+let market = null;
+const marketKey = "veyrase-market.v1";
+try {
+  const saved = localStorage.getItem(marketKey);
+  if (Object.hasOwn(marketLabels, saved)) market = saved;
+} catch {}
+function money(minor, currency = P.currency) {
+  if (!Number.isSafeInteger(minor)) return "—";
+  if (currency === "USD") return "$" + (minor / 100).toLocaleString("en-US", { minimumFractionDigits: minor % 100 ? 2 : 0 });
+  return (minor / 100).toLocaleString("ru-RU") + " " + currency;
+}
+function amountRange(min, max, currency) {
+  return max == null ? money(min, currency) : money(min, currency) + " – " + money(max, currency);
+}
+function shippingText(min, max, currency) {
+  if (min === 0 && max == null) return currency === "USD" ? "Free" : "Бесплатно";
+  return amountRange(min, max, currency);
+}
 
 $$("[data-cfg]").forEach(el => {
   const k = el.dataset.cfg;
@@ -641,7 +684,7 @@ const returnFormMarkup = `<form class="store-form" id="returnForm">
 const INFO = [["Size & fit", "sizeGuide"], ["Delivery", "delivery"], ["Returns", "returns"]];
 if (P.info.care) INFO.push(["Care", "care"]);
 $("#acc").innerHTML = INFO.map(([t, k]) => `<details><summary>${t}<i aria-hidden="true"></i></summary>
-  <div class="body">${P.info[k] ? esc(P.info[k]) : UNSET(`${t} information is not available yet`)}
+  <div class="body" data-info="${k}">${P.info[k] ? esc(P.info[k]) : UNSET(`${t} information is not available yet`)}
   ${k === "returns" ? `<details class="return-request"><summary>Start a return</summary>${returnFormMarkup}</details>` : ""}</div></details>`).join("");
 
 const entry = new URLSearchParams(location.search);
@@ -763,7 +806,7 @@ const bag = store.get().filter(l => l?.sku === P.sku && Number.isInteger(l.qty) 
 const bagEl = $("#bag"), scrim = $("#scrim"), bagBtn = $("#bagBtn");
 const say = t => { const a = $("#announce"); a.textContent = ""; setTimeout(() => a.textContent = t, 30); };
 const bagSubtotal = () => bag.reduce((sum, line) => sum + line.qty * P.price, 0);
-const inDollars = amount => money(amount) + " USD";
+
 function renderBag() {
   const n = bag.reduce((a, l) => a + l.qty, 0);
   $("#bagCount").textContent = $("#bagCount2").textContent = n;
@@ -783,10 +826,10 @@ function renderBag() {
   $("#subtotal").innerHTML = bag.length ? (sub || UNSET("Price not set")) : "—";
   $("#bagDeliveryRow").hidden = !bag.length;
   $("#bagTotalRow").hidden = !bag.length;
-  $("#bagDelivery").textContent = money(P.deliveryFee);
-  $("#bagTotal").textContent = sub ? money(amount + P.deliveryFee) : "—";
-  $("#checkoutDelivery").textContent = inDollars(P.deliveryFee);
-  $("#checkoutTotal").textContent = sub ? inDollars(amount + P.deliveryFee) : "—";
+  const delivery = shippingText(P.deliveryFee, P.deliveryFeeMax, P.currency);
+  const total = sub ? amountRange(amount + P.deliveryFee, P.deliveryFeeMax == null ? null : amount + P.deliveryFeeMax, P.currency) : "—";
+  $("#bagDelivery").textContent = $("#checkoutDelivery").textContent = delivery;
+  $("#bagTotal").textContent = $("#checkoutTotal").textContent = total;
   $("#coBtn").disabled = !bag.length || P.price === null;
   $("#paymentResume").hidden = !receipt;
   store.set(bag);
@@ -855,7 +898,7 @@ let receipt;
 try {
   const saved = JSON.parse(localStorage.getItem(receiptKey));
   if (/^V-[0-9A-F]{12}$/.test(saved?.reference) && typeof saved.requestId === "string" &&
-      saved.currency === "USD" && Number.isSafeInteger(saved.subtotal) && saved.subtotal > 0) receipt = saved;
+      ["USD", "BYN", "RUB"].includes(saved.currency) && Number.isSafeInteger(saved.subtotal) && saved.subtotal > 0) receipt = saved;
 } catch {}
 
 function saveReceipt(order) {
@@ -864,7 +907,10 @@ function saveReceipt(order) {
 }
 
 function showPaymentState(state) {
-  $("#paymentPending").hidden = state !== "pending";
+  const dm = receipt.currency !== "USD";
+  $("#dmPayment").hidden = !dm || state !== "pending";
+  $("#dmDelivery").textContent = receipt.currency === "RUB" ? " и точную стоимость доставки" : "";
+  $("#paymentPending").hidden = dm || state !== "pending";
   const fractional = (receipt.total ?? receipt.subtotal) % 100 !== 0;
   const legacyReport = state === "pending" && fractional && !!receipt.cryptoQuote;
   $("#payCrypto").hidden = fractional;
@@ -882,7 +928,7 @@ function showPaymentState(state) {
 }
 
 function showPayment(state) {
-  checkoutTitle.textContent = "Payment";
+  checkoutTitle.textContent = receipt.currency === "USD" ? "Payment" : "Ваш заказ";
   setCryptoOpen(false);
   $("#cryptoForm").reset();
   $("#cryptoInstructions").hidden = true;
@@ -892,14 +938,15 @@ function showPayment(state) {
   orderStatus.textContent = "";
   paymentDetails.hidden = false;
   $("#paymentReference").textContent = receipt.reference;
-  $("#paymentDeliveryRow").hidden = !receipt.deliveryFee;
-  $("#paymentDelivery").textContent = receipt.deliveryFee ? inDollars(receipt.deliveryFee) : "";
-  $("#paymentTotal").textContent = inDollars(receipt.total ?? receipt.subtotal);
+  $("#paymentDeliveryRow").hidden = receipt.deliveryFee == null;
+  $("#paymentDelivery").textContent = shippingText(receipt.deliveryFee, receipt.deliveryFeeMax, receipt.currency);
+  $("#paymentTotal").previousElementSibling.textContent = receipt.totalMax != null ? "Ориентировочно" : "Total";
+  $("#paymentTotal").textContent = amountRange(receipt.total ?? receipt.subtotal, receipt.totalMax, receipt.currency);
   paymentForm.reset();
   showPaymentState(state);
   bagEl.classList.add("co");
   if (document.body.classList.contains("bag-open")) {
-    (state === "pending" ? $("#payLink") : checkoutTitle).focus();
+    (state === "pending" ? (receipt.currency === "USD" ? $("#payLink") : $("#dmPayment a")) : checkoutTitle).focus();
   }
 }
 
@@ -921,6 +968,8 @@ submitForm(orderForm, orderStatus, "/api/orders", fields => ({
   ...fields,
   noPostalCode: fields.noPostalCode === "on",
   quotedTotal: bagSubtotal() + P.deliveryFee,
+  market, currency: P.currency,
+  quotedDeliveryFeeMax: P.deliveryFeeMax,
   quotedUnitPrice: P.price,
   quotedDeliveryFee: P.deliveryFee,
   items: bag.map(({ sku, sizeId, qty }) => ({ sku, sizeId, qty }))
@@ -1073,28 +1122,68 @@ $("#coBack").addEventListener("click", () => {
   const next = $("#coBtn").disabled ? (receipt ? $("#paymentResume") : $("#bagClose")) : $("#coBtn");
   next.focus();
 });
+const marketDialog = $("#marketDialog");
+const marketButton = $("#marketButton");
+let loadId = 0;
 async function refreshPricing() {
-  const response = await fetch('/api/pricing', { cache: 'no-store' });
+  const code = market;
+  const id = ++loadId;
+  const response = await fetch('/api/pricing?market=' + code, { cache: 'no-store' });
   if (!response.ok) throw new Error('Unable to load prices. Please try again.');
   const data = await response.json();
-  if (!Number.isSafeInteger(data.unitPrice) || data.unitPrice < 1 || !Number.isSafeInteger(data.deliveryFee) || data.deliveryFee < 0 || data.currency !== 'USD') throw new Error('Unable to load prices.');
-  P.price = data.unitPrice; P.deliveryFee = data.deliveryFee;
-  const displayPrice = amount => amount % 100 === 0 ? '$' + (amount / 100).toLocaleString('en-US') : money(amount);
-  const bracelet = displayPrice(P.price);
-  $('#stripPrice').textContent = ' — ' + bracelet;
-  $('#price').textContent = 'Bracelet ' + bracelet + ' · US shipping ' + displayPrice(P.deliveryFee);
-  $('#shippedTotal').textContent = displayPrice(P.price + P.deliveryFee) + ' with shipping';
-  document.querySelectorAll('details').forEach(el => {
-    if (el.querySelector('summary')?.textContent.trim() === 'Delivery') {
-      const content = el.querySelector('.body');
-      if (content) content.textContent = 'Worldwide. 7–10 days. ' + (P.deliveryFee ? inDollars(P.deliveryFee) + ' per order.' : 'Free delivery.');
-    }
-  });
+  if (id !== loadId || code !== market) return;
+  if (data.market !== code || !data.countries?.length || !Number.isSafeInteger(data.unitPrice) || !Number.isSafeInteger(data.deliveryFee)) throw new Error('Unable to load regional prices.');
+  Object.assign(P, { price: data.unitPrice, deliveryFee: data.deliveryFee, deliveryFeeMax: data.deliveryFeeMax, currency: data.currency });
+  const country = orderForm.elements.country;
+  const currentCountry = country.value;
+  country.replaceChildren();
+  if (data.countries.length > 1) country.add(new Option('Select country', ''));
+  data.countries.forEach(name => country.add(new Option(name, name)));
+  if (data.countries.includes(currentCountry)) country.value = currentCountry;
+  const local = P.currency !== 'USD';
+  const delivery = shippingText(P.deliveryFee, P.deliveryFeeMax, P.currency);
+  const destination = local ? (code === 'RU' ? 'по России' : 'по Беларуси') : code;
+  const total = amountRange(P.price + P.deliveryFee, P.deliveryFeeMax == null ? null : P.price + P.deliveryFeeMax, P.currency);
+  $('#stripPrice').textContent = ' — ' + money(P.price);
+  $('#price').textContent = (local ? 'Браслет ' : 'Bracelet ') + money(P.price) + (local ? ' · Доставка ' + destination + ' · ' : ' · ' + code + ' shipping · ') + delivery;
+  $('#shippedTotal').textContent = local ? 'С доставкой · ' + total : total + ' with shipping';
+  $('[data-info="delivery"]').textContent = local ? 'Доставка ' + destination + ' · ' + delivery + (code === 'RU' ? '. Точную сумму согласуем в личных сообщениях.' : '.') : code + ' · 7–10 days · ' + delivery + ' per order.';
+  $('#checkoutTotal').previousElementSibling.textContent = code === 'RU' ? 'Ориентировочно' : 'Total';
+  $('#bagTotalRow span').textContent = code === 'RU' ? 'Ориентировочно' : 'Total';
+  $('#checkoutHint').textContent = local ? 'После оформления вы получите номер заказа для согласования оплаты в личных сообщениях.' : 'Choose your payment method in the next step.';
+  orderForm.querySelector('button[type="submit"]').textContent = local ? 'Оформить заказ' : 'Continue to payment';
+  $('#addBtn').disabled = false;
   renderBag();
 }
-refreshPricing().catch(() => { $('#price').textContent = 'Price unavailable — refresh to retry'; });
-
-renderBag();
+function loadMarket(code) {
+  market = code;
+  try { localStorage.setItem(marketKey, code); } catch {}
+  marketButton.textContent = code;
+  marketButton.setAttribute('aria-label', 'Shipping destination: ' + marketLabels[code] + '. Change region');
+  P.price = P.deliveryFee = P.deliveryFeeMax = null;
+  $('#addBtn').disabled = true;
+  $('#stripPrice').textContent = $('#shippedTotal').textContent = '';
+  $('#price').textContent = 'Loading price…';
+  $('[data-info="delivery"]').textContent = 'Loading…';
+  orderForm.dispatchEvent(new Event('input'));
+  renderBag();
+  refreshPricing().catch(() => {
+    if (market === code && P.price == null) $('#price').textContent = 'Выберите регион повторно · Select region to retry';
+  });
+}
+marketButton.addEventListener('click', () => { if (!orderForm.hasAttribute('aria-busy')) marketDialog.showModal(); });
+marketDialog.addEventListener('cancel', e => { if (!market) e.preventDefault(); });
+marketDialog.querySelectorAll('[data-market]').forEach(button => button.addEventListener('click', () => {
+  loadMarket(button.dataset.market);
+  marketDialog.close();
+  marketButton.focus();
+}));
+if (market) loadMarket(market);
+else {
+  $('#addBtn').disabled = true;
+  renderBag();
+  marketDialog.showModal();
+}
 
 /* ── reveal ────────────────────────────────────────────────────── */
 const hero = $(".hero");

@@ -1,7 +1,7 @@
-import { readPricing, validPricing } from './pricing.mjs';
+import { readPricing, validPricing, validMarket, marketCountries, regionalPricing } from './pricing.mjs';
 import { adminPage } from './admin-page.mjs';
 
-const product = { sku: 'BRC-CROSS-001', sizeId: '20', currency: 'USD' };
+const product = { sku: 'BRC-CROSS-001', sizeId: '20' };
 const visitorCookie = 'veyrase_vid';
 const uuid = /^[0-9a-f]{8}-(?:[0-9a-f]{4}-){3}[0-9a-f]{12}$/i;
 const orderReference = /^V-[0-9A-F]{12}$/;
@@ -141,6 +141,13 @@ async function newOrder(request, db, data, now) {
   if (!/^\+?[0-9 ().-]+$/.test(shipping.phone) || !/^\d{6,15}$/.test(shipping.phone.replace(/\D/g, ''))) {
     throw new HttpError(400, 'Enter a phone number with its country code.');
   }
+  const market = data.market;
+  if (market !== undefined) {
+    if (!validMarket(market) || !marketCountries(market).includes(shipping.country)) {
+      throw new HttpError(400, 'Choose a destination in the selected shipping region.');
+    }
+    shipping.market = market;
+  }
   const name = shipping.firstName + ' ' + shipping.lastName;
   const email = emailAddress(data.email);
   const item = Array.isArray(data.items) && data.items.length === 1 ? data.items[0] : null;
@@ -158,23 +165,27 @@ async function newOrder(request, db, data, now) {
     }
     // Savepoint keeps checkout usable before the additive settings migration is installed.
     await client.query('SAVEPOINT pricing_read');
-    const prices = await readPricing(client, true);
-    if (!prices.configured) await client.query('ROLLBACK TO SAVEPOINT pricing_read');
+    const usdPrices = await readPricing(client, true);
+    if (!usdPrices.configured) await client.query('ROLLBACK TO SAVEPOINT pricing_read');
     await client.query('RELEASE SAVEPOINT pricing_read');
+    const prices = regionalPricing(market, usdPrices);
     const subtotal = item.qty * prices.unitPrice;
-    if (data.quotedTotal !== subtotal + prices.deliveryFee ||
+    if ((market && data.currency !== prices.currency) ||
+        (prices.deliveryFeeMax !== undefined && data.quotedDeliveryFeeMax !== prices.deliveryFeeMax) ||
+        data.quotedTotal !== subtotal + prices.deliveryFee ||
         (data.quotedUnitPrice !== undefined && data.quotedUnitPrice !== prices.unitPrice) ||
         (data.quotedDeliveryFee !== undefined && data.quotedDeliveryFee !== prices.deliveryFee)) {
       throw new HttpError(409, 'Prices have changed. Review the updated total and submit again.');
     }
     shipping.deliveryFee = prices.deliveryFee;
+    if (prices.deliveryFeeMax !== undefined) shipping.deliveryFeeMax = prices.deliveryFeeMax;
     await recordTraffic(client, tracker, now, true);
     await client.query(`INSERT INTO veyrase.orders
       (id, request_id, visitor_id, name, email, sku, size_id, qty, subtotal, currency, created_at, shipping)
       VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12::jsonb)
       ON CONFLICT (request_id) DO NOTHING`,
       [id, key, tracker.id || null, name, email, product.sku, product.sizeId, item.qty,
-        subtotal, product.currency, now, JSON.stringify(shipping)]);
+        subtotal, prices.currency, now, JSON.stringify(shipping)]);
     const { rows } = await client.query(`SELECT id, subtotal, currency, status, payment_reported_at, shipping
       FROM veyrase.orders WHERE request_id = $1 AND email = $2`, [key, email]);
     if (!rows[0]) throw new HttpError(409, 'Refresh the page before sending a new order.');
@@ -187,7 +198,9 @@ async function newOrder(request, db, data, now) {
 
 function orderAmounts(order) {
   const deliveryFee = order.shipping?.deliveryFee ?? 0;
-  return { subtotal: order.subtotal, deliveryFee, total: order.subtotal + deliveryFee };
+  const deliveryFeeMax = order.shipping?.deliveryFeeMax;
+  return { subtotal: order.subtotal, deliveryFee, total: order.subtotal + deliveryFee,
+    ...(deliveryFeeMax === undefined ? {} : { deliveryFeeMax, totalMax: order.subtotal + deliveryFeeMax }) };
 }
 
 function paymentStatus(order) {
@@ -237,9 +250,12 @@ async function orderPayment(db, data, now) {
     throw new HttpError(400, 'Enter a valid order number.');
   }
   const order = await db.transaction(async client => {
-    const { rows: [stored] } = await client.query(`SELECT id, status, subtotal, shipping, payment_reported_at, payment_payer_reference
+    const { rows: [stored] } = await client.query(`SELECT id, status, subtotal, currency, shipping, payment_reported_at, payment_payer_reference
       FROM veyrase.orders WHERE id = $1 AND request_id = $2 AND shipping IS NOT NULL FOR UPDATE`, [data.reference, key]);
     if (!stored) throw new HttpError(404, 'Order not found.');
+    if (stored.currency !== 'USD' && (data.action || data.payerName != null)) {
+      throw new HttpError(409, 'Оплата этого заказа согласовывается в личных сообщениях.');
+    }
     const state = paymentStatus(stored);
     if (state === 'pending' && data.action === 'prepareCrypto') {
       stored.shipping.cryptoQuote = await prepareQuote(client, stored, now);
@@ -442,8 +458,12 @@ async function handle(request, { database, adminPassword }) {
   if (!db) throw new HttpError(503, 'The store database is unavailable. Please try again later.');
   const now = new Date().toISOString();
   if (method === 'GET' && path === '/api/pricing') {
-    const { unitPrice, deliveryFee, currency } = await readPricing(db);
-    return json({ unitPrice, deliveryFee, currency });
+    const market = url.searchParams.get('market');
+    if (market !== null && !validMarket(market)) throw new HttpError(400, 'Unknown shipping region.');
+    const prices = regionalPricing(market, ['RU', 'BY'].includes(market) ? null : await readPricing(db));
+    const { unitPrice, deliveryFee, currency, deliveryFeeMax } = prices;
+    return json({ unitPrice, deliveryFee, currency, deliveryFeeMax,
+      ...(market ? { market, countries: marketCountries(market) } : {}) });
   }
   if (isAdmin && path === '/api/admin/pricing') {
     if (method === 'GET') return json(await readPricing(db));
