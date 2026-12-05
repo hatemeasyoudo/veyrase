@@ -1,3 +1,4 @@
+import { cryptoWallets, reconcile, confirmMemo } from './crypto-incoming.mjs';
 import { readPricing, validPricing, validMarket, marketCountries, regionalPricing } from './pricing.mjs';
 import { adminPage } from './admin-page.mjs';
 
@@ -223,11 +224,6 @@ function paymentStatus(order) {
   if (order.status === 'cancelled') return 'cancelled';
   return order.payment_reported_at ? 'reported' : 'pending';
 }
-
-const cryptoWallets = {
-  ethereum: '0x824Ff13Aff963EA0e59bA9aCa2630d75CC1F095e',
-  solana: 'AHnBvBbs3pCDkZyfzVMLdheDyaCRs8ACDBvCATerdpvW'
-};
 
 async function prepareQuote(client, order, now) {
   const cents = orderAmounts(order).total;
@@ -496,6 +492,15 @@ async function handle(request, { database, adminPassword }) {
       return json(await readPricing(db));
     }
   }
+  if (isAdmin && method === 'POST' && path === '/api/admin/crypto-incoming') {
+    sameOrigin(request, url);
+    const data = await readJson(request);
+    if (!orderReference.test(data.reference) || !await confirmMemo(db, data.reference, data.tx)) {
+      throw new HttpError(409, 'Payment cannot be applied to this order.');
+    }
+    return json({ok:true});
+  }
+  if (isAdmin && method === 'GET' && path === '/api/admin/crypto-incoming') return json(await reconcile(db));
   if (isAdmin && method === 'GET' && path === '/api/admin/statistics') return statistics(db, url, now);
   const records = /^\/api\/admin\/(orders|returns)(?:\/([VR]-[0-9A-F]{12}))?$/.exec(path);
   if (records && isAdmin && method === 'GET' && !records[2]) return listRecords(db, records[1], url);

@@ -63,6 +63,7 @@ export const adminPage = `<!doctype html>
     </section>
     <section id="orders" hidden>
       <h2 id="orders-heading">Заказы</h2>
+      <p class="hint" id="chain-check" role="status"></p>
       <p class="hint" id="unpaid-hint" hidden>Покупатель отправил контакты и перешёл к оплате. После сообщения об оплате, подтверждения или отмены заказ исчезает из этого списка.</p>
       <div class="scroll" tabindex="0" aria-label="Таблица заказов"><table>
         <thead><tr><th>Заказ</th><th>Клиент</th><th>Доставка</th><th>Товар</th><th>Сумма</th><th>Источник</th><th>Статус и оплата</th></tr></thead>

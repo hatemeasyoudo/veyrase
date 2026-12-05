@@ -225,12 +225,54 @@ function paintRecords(kind, data) {
       cell(row, item.email);
       cell(row, item.reason, null, 'reason');
     }
+    if (kind === 'orders') row.dataset.order = item.id;
     statusControl(row, item, kind);
     tbody.append(row);
   }
   empty(tbody, kind === 'orders' ? 7 : 5, tab === 'unpaid' ? 'Неоплаченных корзин нет.' : kind === 'orders' ? 'Заказов пока нет.' : 'Заявок пока нет.');
   section.querySelector('[data-page="-1"]').disabled = offset === 0;
   section.querySelector('[data-page="1"]').disabled = !data.more;
+}
+
+async function checkIncoming(id) {
+  const hint = $('#chain-check');
+  hint.textContent = 'Проверяем последние поступления USDT…';
+  try {
+    const data = await api('crypto-incoming');
+    if (id !== requestSequence) return;
+    for (const row of document.querySelectorAll('#order-rows tr[data-order]')) {
+      for (const transfer of data.matches[row.dataset.order] || []) {
+        const link = make('a', transfer.network === 'solana' ? 'Перевод в Solscan' : 'Перевод в Blockscout');
+        link.href = (transfer.network === 'solana' ? 'https://solscan.io/tx/' : 'https://eth.blockscout.com/tx/') + encodeURIComponent(transfer.tx);
+        link.target = '_blank';
+        link.rel = 'noopener noreferrer';
+        const detail = transfer.memo ? 'В назначении перевода указан этот заказ.' :
+          'Совпадают сумма и время. Возможных заказов: ' + transfer.candidates + '.';
+        const cell = row.querySelector('.payment');
+        cell.append(make('small', date.format(new Date(transfer.at)) + ' · ' + detail), link);
+        if (transfer.canConfirm) {
+          const confirm = make('button', 'Зачесть перевод');
+          confirm.type = 'button';
+          confirm.addEventListener('click', async () => {
+            confirm.disabled = true;
+            try {
+              await api('crypto-incoming', {method:'POST', headers:{'Content-Type':'application/json'},
+                body:JSON.stringify({reference:row.dataset.order, tx:transfer.tx})});
+              await load();
+            } catch {
+              notice.textContent = 'Не удалось зачесть перевод. Обновите заказы и проверьте статус.';
+              confirm.disabled = false;
+            }
+          });
+          cell.append(confirm);
+        }
+      }
+    }
+    hint.textContent = 'Сверка последних переводов USDT: до 50 переводов Ethereum и 12 операций USDT-счёта Solana. ' +
+      (data.unavailable.length ? 'Не удалось проверить: ' + data.unavailable.join(', ') + '.' : 'Проверка завершена.');
+  } catch {
+    if (id === requestSequence) hint.textContent = 'Не удалось проверить блокчейн. Повторите позже.';
+  }
 }
 
 async function load() {
@@ -247,7 +289,13 @@ async function load() {
     } else {
       const kind = view === 'unpaid' ? 'orders' : view;
       const data = await api(kind + '?offset=' + offset + (view === 'unpaid' ? '&view=unpaid' : ''));
-      if (id === requestSequence) paintRecords(kind, data);
+      if (id === requestSequence) {
+        paintRecords(kind, data);
+        if (kind === 'orders') {
+          $('#chain-check').textContent = '';
+          if (data.rows.some(row => row.currency === 'USD' && row.status === 'pending')) void checkIncoming(id);
+        }
+      }
     }
     if (id === requestSequence) notice.textContent = '';
   } catch (error) {

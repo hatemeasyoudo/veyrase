@@ -584,6 +584,7 @@ src="https://www.facebook.com/tr?id=1498563605525679&ev=PageView&noscript=1"
               <p>Send only USDT on <strong id="networkLabel"></strong>. Send the exact amount below, with network fees paid separately. The checkout rate is 1 USD = 1 USDT.</p>
               <label>Recipient receives (USDT)<input id="cryptoAmount" readonly></label>
               <button type="button" class="btn-line" data-copy="cryptoAmount">Copy amount</button>
+              <p id="solMemoHint" hidden></p>
               <label>Recipient wallet<input id="cryptoWallet" readonly spellcheck="false"></label>
               <button type="button" class="btn-line" data-copy="cryptoWallet">Copy address</button>
               </div>
@@ -1045,6 +1046,9 @@ function renderNetwork() {
   const network = $("#cryptoNetwork").value;
   const wallet = receipt.cryptoQuote?.wallets?.[network];
   $("#cryptoInstructions").hidden = !wallet;
+  $("#solMemoHint").hidden = !wallet || network !== 'solana';
+  $("#solMemoHint").textContent = (isRussian() ? 'Если кошелёк поддерживает Memo, укажите номер заказа: ' :
+    'If your wallet supports a memo, include your order number: ') + receipt.reference;
   $("#cryptoTx").disabled = !wallet;
   $("#cryptoWallet").value = wallet || "";
   $("#cryptoAmount").value = wallet ? receipt.cryptoQuote.amount : "";
