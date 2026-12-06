@@ -255,6 +255,67 @@ function normalizeCryptoTx(network, value) {
   throw new HttpError(400, 'Enter the transaction ID from the selected network.');
 }
 
+const receiptLimit = 3 * 1024 * 1024;
+const receiptTypes = {
+  'image/jpeg': { magic: [255, 216, 255], ext: 'jpg' },
+  'image/png': { magic: [137, 80, 78, 71, 13, 10, 26, 10], ext: 'png' },
+  'application/pdf': { magic: [37, 80, 68, 70, 45], ext: 'pdf' }
+};
+
+async function saveEripReceipt(request, db, now) {
+  const id = request.headers.get('X-Order-Reference') || '';
+  const key = requestId(request.headers.get('X-Order-Key'));
+  if (!orderReference.test(id)) throw new HttpError(400, 'Некорректный номер заказа.');
+  const mime = request.headers.get('Content-Type') || '';
+  if (!Object.hasOwn(receiptTypes, mime)) throw new HttpError(415, 'Выберите файл JPG, PNG или PDF.');
+  if (Number(request.headers.get('Content-Length')) > receiptLimit) throw new HttpError(413, 'Максимальный размер чека — 3 МБ.');
+  const lookup = "SELECT status, shipping, payment_reported_at FROM veyrase.orders WHERE id=$1 AND request_id=$2 AND currency='BYN' AND shipping->>'market'='BY'";
+  function check(order) {
+    if (!order) throw new HttpError(404, 'Заказ не найден.');
+    if (order.status === 'cancelled') throw new HttpError(409, 'Заказ отменён.');
+    if (order.shipping.eripReceipt) return true;
+    if (order.status !== 'pending') throw new HttpError(409, 'Оплата заказа уже обработана.');
+    return false;
+  }
+  const receiptResult = state => json({reference:id, eripReceipt:true, paymentStatus:state});
+  const existing = (await db.query(lookup, [id,key])).rows[0];
+  if (check(existing)) return receiptResult(paymentStatus(existing));
+  const reader = request.body?.getReader();
+  if (!reader) throw new HttpError(400, 'Прикрепите чек.');
+  let size = 0;
+  const chunks = [];
+  for (;;) {
+    const {done, value} = await reader.read();
+    if (done) break;
+    size += value.length;
+    if (size > receiptLimit) {
+      await reader.cancel();
+      throw new HttpError(413, 'Максимальный размер чека — 3 МБ.');
+    }
+    chunks.push(value);
+  }
+  const file = Buffer.concat(chunks, size);
+  if (!receiptTypes[mime].magic.every((byte,index) => file[index] === byte)) {
+    throw new HttpError(415, 'Формат файла не распознан. Выберите JPG, PNG или PDF.');
+  }
+  return db.transaction(async client => {
+    const order = (await client.query(lookup + ' FOR UPDATE', [id,key])).rows[0];
+    if (check(order)) return receiptResult(paymentStatus(order));
+    await client.query('INSERT INTO veyrase.erip_receipts(order_id,mime,receipt) VALUES ($1,$2,$3)', [id,mime,file]);
+    await client.query(`UPDATE veyrase.orders SET shipping=jsonb_set(shipping,'{eripReceipt}','true'::jsonb),
+      payment_reported_at=$2 WHERE id=$1`, [id,now]);
+    return receiptResult('reported');
+  });
+}
+
+async function downloadEripReceipt(db, id) {
+  const {rows:[entry]} = await db.query('SELECT mime,receipt FROM veyrase.erip_receipts WHERE order_id=$1',[id]);
+  if (!entry) throw new HttpError(404, 'Чек не найден.');
+  return new Response(entry.receipt, {headers:{...privateHeaders, 'Content-Type':entry.mime,
+    'Content-Disposition':`attachment; filename="ERIP-${id}.${receiptTypes[entry.mime].ext}"`,
+    'Content-Security-Policy':"sandbox; default-src 'none'" }});
+}
+
 async function orderPayment(db, data, now) {
   const key = requestId(data.requestId);
   if (typeof data.reference !== 'string' || !orderReference.test(data.reference)) {
@@ -265,7 +326,7 @@ async function orderPayment(db, data, now) {
       FROM veyrase.orders WHERE id = $1 AND request_id = $2 AND shipping IS NOT NULL FOR UPDATE`, [data.reference, key]);
     if (!stored) throw new HttpError(404, 'Order not found.');
     if (stored.currency !== 'USD' && (data.action || data.payerName != null)) {
-      throw new HttpError(409, 'Оплата этого заказа согласовывается в личных сообщениях.');
+      throw new HttpError(409, stored.currency === 'BYN' ? 'Для этого заказа используйте ЕРИП.' : 'Оплата этого заказа согласовывается в личных сообщениях.');
     }
     const state = paymentStatus(stored);
     if (state === 'pending' && data.action === 'prepareCrypto') {
@@ -288,7 +349,7 @@ async function orderPayment(db, data, now) {
     }
     return stored;
   });
-  return json({ reference: order.id, paymentStatus: paymentStatus(order),
+  return json({ reference: order.id, paymentStatus: paymentStatus(order), eripReceipt: !!order.shipping.eripReceipt,
     cryptoQuote: order.shipping.cryptoQuote || null, cryptoNetwork: order.shipping.cryptoNetwork || null,
     cryptoTx: order.shipping.cryptoNetwork ? order.payment_payer_reference : null });
 
@@ -502,6 +563,12 @@ async function handle(request, { database, adminPassword }) {
   }
   if (isAdmin && method === 'GET' && path === '/api/admin/crypto-incoming') return json(await reconcile(db));
   if (isAdmin && method === 'GET' && path === '/api/admin/statistics') return statistics(db, url, now);
+  if (method === 'POST' && path === '/api/orders/receipt') {
+    sameOrigin(request, url);
+    return saveEripReceipt(request, db, now);
+  }
+  const receiptPath = /^\/api\/admin\/receipts\/(V-[0-9A-F]{12})$/.exec(path);
+  if (isAdmin && method === 'GET' && receiptPath) return downloadEripReceipt(db, receiptPath[1]);
   const records = /^\/api\/admin\/(orders|returns)(?:\/([VR]-[0-9A-F]{12}))?$/.exec(path);
   if (records && isAdmin && method === 'GET' && !records[2]) return listRecords(db, records[1], url);
   if (records && isAdmin && method === 'PATCH' && records[2]) {

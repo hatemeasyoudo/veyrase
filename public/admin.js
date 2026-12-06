@@ -115,6 +115,11 @@ function shippingCell(row, shipping) {
 function statusControl(row, record, kind) {
   const reported = record.status === 'pending' && record.payment_reported_at;
   const slot = cell(row, reported ? 'Оплата на проверке' : labels[record.status], null, 'payment');
+  if (record.shipping?.eripReceipt) {
+    const link = make('a', 'Скачать чек ЕРИП');
+    link.href = '/api/admin/receipts/' + encodeURIComponent(record.id);
+    slot.append(link);
+  }
   const quote = record.shipping?.cryptoQuote;
   const network = record.shipping?.cryptoNetwork;
   if (quote && (!record.payment_reported_at || network)) {
@@ -163,7 +168,7 @@ function statusControl(row, record, kind) {
         if (!verified) { select.value = ''; return; }
         transactionId = record.payment_payer_reference;
       } else if (record.shipping) {
-        transactionId = prompt(`Сверьте поступление ${orderTotal(record)} по заказу ${record.id} в Revolut. Введите уникальный ID полученного перевода, чтобы подтвердить оплату.`)?.trim();
+        transactionId = prompt(`Сверьте поступление ${orderTotal(record)} по заказу ${record.id} ${record.currency === 'BYN' ? 'через ЕРИП' : 'в Revolut'}. Введите уникальный ID полученного перевода, чтобы подтвердить оплату.`)?.trim();
         if (!transactionId || transactionId.length > 160) {
           select.value = '';
           return;
@@ -218,7 +223,8 @@ function paintRecords(kind, data) {
       const shipping = range ? 'Доставка по согласованию: ' + orderTotal(item, item.deliveryFee) + ' – ' + orderTotal(item, item.deliveryFeeMax)
         : item.deliveryFee ? 'Доставка ' + orderTotal(item, item.deliveryFee) : 'Бесплатная доставка';
       cell(row, total, item.shipping ? shipping : null);
-      if (['RUB', 'BYN'].includes(item.currency)) contact.append(make('small', 'Оплата через личные сообщения'));
+      if (item.currency === 'BYN') contact.append(make('small', 'Оплата через ЕРИП'));
+      if (item.currency === 'RUB') contact.append(make('small', 'Оплата через личные сообщения'));
       cell(row, sourceName(item.source));
     } else {
       cell(row, item.order_ref);

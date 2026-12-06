@@ -20,6 +20,10 @@
       "destination": "/api/store?__store_path=/api/orders"
     },
     {
+      "source": "/api/orders/receipt",
+      "destination": "/api/store?__store_path=/api/orders/receipt"
+    },
+    {
       "source": "/api/orders/payment",
       "destination": "/api/store?__store_path=/api/orders/payment"
     },

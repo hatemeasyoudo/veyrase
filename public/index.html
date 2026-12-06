@@ -311,6 +311,7 @@ body.bag-open .bag{transform:none;visibility:visible}
   .js .hero-title .ln>span{transform:none;opacity:1}
   .js .hero-meta,.js .hero-fig,.js .hero-foot{opacity:1}
 }
+img.erip-qr{display:block;background:white;padding:12px;box-sizing:content-box;max-width:75%;height:auto;margin:16px auto}
 .market-dialog{width:min(420px,calc(100% - 32px));padding:clamp(22px,5vw,36px);background:#101010;color:#fafafa;border:1px solid #525252}
 .market-dialog::backdrop{background:rgba(0,0,0,.8)}
 .market-dialog h2{margin:0 0 6px;font-size:clamp(22px,4vw,30px)}
@@ -548,6 +549,25 @@ src="https://www.facebook.com/tr?id=1498563605525679&ev=PageView&noscript=1"
           <p id="paymentDeliveryRow" hidden><span>Delivery</span><strong id="paymentDelivery"></strong></p>
           <p><span>Total to pay</span><strong id="paymentTotal"></strong></p>
         </div>
+        <section id="eripPay" hidden>
+          <h4>Оплата через ЕРИП</h4>
+          <p>Отсканируйте QR-код или откройте ссылку на этом устройстве. Укажите сумму заказа, показанную выше.</p>
+          <img class="erip-qr" src="/assets/erip-qr.webp" width="200" height="200" alt="QR-код для оплаты через ЕРИП">
+          <div class="payment-choices">
+            <a class="btn-metal" id="eripLink" target="_blank" rel="noopener noreferrer" href="https://pay.raschet.by/#00020132470010by.raschet0107446919110184002293314211/228553039335802BY63041D6F">Перейти к оплате в ЕРИП</a>
+            <button class="btn-line" type="button" id="eripPaid">Я оплатил — прикрепить чек</button>
+          </div>
+        </section>
+        <form class="store-form" id="eripUpload" hidden>
+          <h4 tabindex="-1" id="eripUploadTitle">Прикрепите чек ЕРИП</h4>
+          <p>После оплаты загрузите скриншот, фото или PDF чека. По нему мы сверим платёж с заказом.</p>
+          <label>Файл чека (JPG, PNG или PDF, до 3 МБ)
+            <input id="eripFile" type="file" accept=".jpg,.jpeg,.png,.pdf,image/jpeg,image/png,application/pdf" required>
+          </label>
+          <button class="btn-metal" type="submit">Отправить чек</button>
+          <button class="btn-line" type="button" id="eripBack">Вернуться к QR-коду</button>
+          <p class="form-status" id="eripError" role="status"></p>
+        </form>
         <div id="dmPayment" hidden>
           <p>Message us on Instagram or TikTok with the order number above. We’ll confirm payment details<span id="dmDelivery"></span>.</p>
           <div class="payment-choices">
@@ -877,6 +897,7 @@ function openBag() {
   setTimeout(() => $("#bagClose").focus(), 40);
 }
 function closeBag() {
+  if (history.state?.eripOrder) history.replaceState({...history.state, eripOrder:null}, "");
   document.body.classList.remove("bag-open"); bagBtn.setAttribute("aria-expanded", "false");
   outside().forEach(el => el.inert = false);
   (lastFocus && lastFocus.isConnected ? lastFocus : bagBtn).focus();
@@ -930,10 +951,13 @@ function saveReceipt(order) {
 }
 
 function showPaymentState(state) {
-  const dm = receipt.currency !== "USD";
+  const dm = receipt.currency === "RUB";
+  const erip = receipt.currency === "BYN" && state === "pending";
+  $("#eripPay").hidden = !erip || !!receipt.attachErip;
+  $("#eripUpload").hidden = !erip || !receipt.attachErip;
   $("#dmPayment").hidden = !dm || state !== "pending";
   $("#dmDelivery").textContent = receipt.currency === "RUB" ? " " + t("and the final shipping cost") : "";
-  $("#paymentPending").hidden = dm || state !== "pending";
+  $("#paymentPending").hidden = receipt.currency !== "USD" || state !== "pending";
   const fractional = (receipt.total ?? receipt.subtotal) % 100 !== 0;
   const legacyReport = state === "pending" && fractional && !!receipt.cryptoQuote;
   $("#payCrypto").hidden = fractional;
@@ -948,6 +972,9 @@ function showPaymentState(state) {
     cancelled: "This order was cancelled.",
     unavailable: "Could not check this order. Go back and try again."
   })[state] || "");
+  if (receipt.eripReceipt && state === "reported") {
+    paymentMessage.textContent = "Спасибо! Мы получили ваш чек. После проверки оплаты и отправки пришлём трек-номер на указанный контакт. Чудесного дня!";
+  }
 }
 
 function showPayment(state) {
@@ -960,6 +987,11 @@ function showPayment(state) {
   orderInstructions.hidden = true;
   orderStatus.textContent = "";
   paymentDetails.hidden = false;
+  if ($("#eripUpload").dataset.order !== receipt.reference) {
+    $("#eripUpload").reset();
+    $("#eripError").textContent = "";
+    $("#eripUpload").dataset.order = receipt.reference;
+  }
   $("#paymentReference").textContent = receipt.reference;
   $("#paymentDeliveryRow").hidden = receipt.deliveryFee == null;
   $("#paymentDelivery").textContent = shippingText(receipt.deliveryFee, receipt.deliveryFeeMax, receipt.currency);
@@ -969,7 +1001,7 @@ function showPayment(state) {
   showPaymentState(state);
   bagEl.classList.add("co");
   if (document.body.classList.contains("bag-open")) {
-    (state === "pending" ? (receipt.currency === "USD" ? $("#payLink") : $("#dmPayment a")) : checkoutTitle).focus();
+    (state === "pending" ? (receipt.currency === "BYN" ? (receipt.attachErip ? $("#eripUploadTitle") : $("#eripLink")) : receipt.currency === "USD" ? $("#payLink") : $("#dmPayment a")) : checkoutTitle).focus();
   }
 }
 
@@ -1026,9 +1058,66 @@ async function checkLatestPayment() {
   }
 }
 
+function setEripStep(attach) {
+  if (receipt?.currency !== "BYN") return;
+  history.replaceState({ ...history.state, eripOrder: attach ? receipt.reference : null }, "");
+  saveReceipt({ ...receipt, attachErip: attach });
+  $("#eripError").textContent = "";
+  showPaymentState(receipt.paymentStatus);
+}
+$("#eripPaid").addEventListener("click", () => {
+  setEripStep(true);
+  $("#eripUploadTitle").focus();
+});
+$("#eripLink").addEventListener("click", () => setEripStep(true));
+$("#eripBack").addEventListener("click", () => {
+  setEripStep(false);
+  $("#eripLink").focus();
+});
+$("#eripUpload").addEventListener("submit", async event => {
+  event.preventDefault();
+  const form = event.currentTarget;
+  const button = form.querySelector('button[type="submit"]');
+  if (button.disabled) return;
+  const order = receipt;
+  const file = $("#eripFile").files[0];
+  const error = $("#eripError");
+  if (!file || file.size === 0 || file.size > 3 * 1024 * 1024) {
+    error.textContent = "Выберите файл размером до 3 МБ.";
+    return;
+  }
+  const types = {jpg:"image/jpeg", jpeg:"image/jpeg", png:"image/png", pdf:"application/pdf"};
+  const mime = file.type || types[file.name.split(".").pop().toLowerCase()];
+  if (!Object.values(types).includes(mime)) {
+    error.textContent = "Выберите файл JPG, PNG или PDF.";
+    return;
+  }
+  button.disabled = $("#eripBack").disabled = true;
+  error.textContent = "Отправляем чек…";
+  try {
+    const response = await fetch("/api/orders/receipt", {
+      method:"POST", headers:{"Content-Type":mime, "X-Order-Reference":order.reference, "X-Order-Key":order.requestId}, body:file
+    });
+    const result = await response.json();
+    if (!response.ok) throw new Error(response.status === 413 ? "Максимальный размер чека — 3 МБ." :
+      (response.status === 415 ? "Файл не распознан. Выберите JPG, PNG или PDF." : "Не удалось отправить чек. Попробуйте ещё раз."));
+    if (result.reference !== order.reference || result.eripReceipt !== true) throw new Error();
+    if (receipt.reference !== order.reference) return;
+    saveReceipt({...receipt,...result,attachErip:false});
+    history.replaceState({...history.state, eripOrder:null}, "");
+    form.reset();
+    error.textContent = "";
+    showPaymentState(result.paymentStatus);
+    checkoutTitle.focus();
+  } catch (err) {
+    if (receipt.reference === order.reference) error.textContent = /[А-Яа-я]/.test(err.message) ? err.message : "Не удалось отправить чек. Попробуйте ещё раз.";
+  } finally {
+    button.disabled = $("#eripBack").disabled = false;
+  }
+});
 $("#paymentResume").addEventListener("click", checkLatestPayment);
 addEventListener("pageshow", () => {
-  if (!receipt || history.state?.revolutOrder !== receipt.reference) return;
+  if (!receipt || (history.state?.revolutOrder !== receipt.reference && history.state?.eripOrder !== receipt.reference)) return;
   const state = { ...history.state };
   delete state.revolutOrder;
   history.replaceState(state, "");
@@ -1176,7 +1265,7 @@ async function refreshPricing() {
   $('[data-info="delivery"]').textContent = local ? 'Доставка ' + destination + ' · ' + delivery + (code === 'RU' ? '. Точную сумму согласуем в личных сообщениях.' : '.') : code + ' · 7–10 days · ' + delivery + ' per order.';
   $('#checkoutTotal').previousElementSibling.textContent = t(code === 'RU' ? 'Estimated total' : 'Total');
   $('#bagTotalRow span').textContent = t(code === 'RU' ? 'Estimated total' : 'Total');
-  $('#checkoutHint').textContent = local ? 'После оформления вы получите номер заказа для согласования оплаты в личных сообщениях.' : 'Choose your payment method in the next step.';
+  $('#checkoutHint').textContent = code === 'BY' ? 'После оформления оплатите заказ через ЕРИП и прикрепите чек.' : local ? 'После оформления вы получите номер заказа для согласования оплаты в личных сообщениях.' : 'Choose your payment method in the next step.';
   orderForm.querySelector('button[type="submit"]').textContent = local ? 'Оформить заказ' : 'Continue to payment';
   $('#addBtn').disabled = false;
   renderBag();
