@@ -199,6 +199,8 @@ legend{padding:0;display:flex;justify-content:space-between;width:100%;color:var
 .social-links{display:flex;flex-wrap:wrap;gap:12px 20px}
 .social-links a{text-underline-offset:4px}
 .store-form{display:grid;gap:12px;margin-top:12px}
+.destination-fields{display:grid;gap:12px;border:0;margin:0;padding:0;min-width:0}
+.destination-fields legend{padding:0;margin-bottom:8px}
 .store-form[hidden]{display:none}
 .store-form label{display:grid;gap:4px;color:var(--fg2);font:400 .875rem/1.45 var(--sans)}
 .store-form input,.store-form textarea{width:100%;min-width:0;padding:9px 10px;background:#101010;border:1px solid #56565a;color:var(--fg);border-radius:0;font:inherit;font-size:1rem}
@@ -529,12 +531,19 @@ src="https://www.facebook.com/tr?id=1498563605525679&ev=PageView&noscript=1"
         </label>
         <label>Your username <input name="contactHandle" type="text" placeholder="@username" autocomplete="off" autocapitalize="none" spellcheck="false" maxlength="33" required></label>
         <label>Country <select name="country" autocomplete="shipping country-name" required></select></label>
-        <label>City <input name="city" autocomplete="shipping address-level2" maxlength="100" required></label>
-        <label>State / region (if applicable) <input name="region" autocomplete="shipping address-level1" maxlength="100"></label>
-        <label>Street and house number <input name="street" autocomplete="shipping address-line1" maxlength="160" required></label>
-        <label>Apartment, unit or suite (optional) <input name="addressLine2" autocomplete="shipping address-line2" maxlength="120"></label>
-        <label>Postal code <input name="postalCode" autocomplete="shipping postal-code" maxlength="24" required></label>
-        <label class="check-field"><input type="checkbox" name="noPostalCode"> My address has no postal code</label>
+        <fieldset class="destination-fields" id="pickupDestination" disabled hidden>
+          <legend>Отделение Европочты</legend>
+          <label>Населённый пункт <input name="pickupCity" autocomplete="off" maxlength="100" required></label>
+          <label>Адрес отделения Европочты <input name="pickupAddress" placeholder="Улица и номер дома" autocomplete="off" maxlength="160" required></label>
+        </fieldset>
+        <fieldset class="destination-fields" id="homeDestination">
+          <label>City <input name="city" autocomplete="shipping address-level2" maxlength="100" required></label>
+          <label>State / region (if applicable) <input name="region" autocomplete="shipping address-level1" maxlength="100"></label>
+          <label>Street and house number <input name="street" autocomplete="shipping address-line1" maxlength="160" required></label>
+          <label>Apartment, unit or suite (optional) <input name="addressLine2" autocomplete="shipping address-line2" maxlength="120"></label>
+          <label>Postal code <input name="postalCode" autocomplete="shipping postal-code" maxlength="24" required></label>
+          <label class="check-field"><input type="checkbox" name="noPostalCode"> My address has no postal code</label>
+        </fieldset>
         <div class="payment-summary">
           <p><span>Delivery</span><strong id="checkoutDelivery"></strong></p>
           <p><span>Total to pay</span><strong id="checkoutTotal"></strong></p>
@@ -1262,7 +1271,7 @@ async function refreshPricing() {
   $('#stripPrice').textContent = ' — ' + money(P.price);
   $('#price').textContent = (local ? 'Браслет ' : 'Bracelet ') + money(P.price) + (local ? ' · Доставка ' + destination + ' · ' : ' · ' + code + ' shipping · ') + delivery;
   $('#shippedTotal').textContent = local ? 'С доставкой · ' + total : total + ' with shipping';
-  $('[data-info="delivery"]').textContent = local ? 'Доставка ' + destination + ' · ' + delivery + (code === 'RU' ? '. Точную сумму согласуем в личных сообщениях.' : '.') : code + ' · 7–10 days · ' + delivery + ' per order.';
+  $('[data-info="delivery"]').textContent = local ? 'Доставка ' + destination + ' · ' + delivery + (code === 'RU' ? '. Точную сумму согласуем в личных сообщениях.' : '. Получение в отделении Европочты.') : code + ' · 7–10 days · ' + delivery + ' per order.';
   $('#checkoutTotal').previousElementSibling.textContent = t(code === 'RU' ? 'Estimated total' : 'Total');
   $('#bagTotalRow span').textContent = t(code === 'RU' ? 'Estimated total' : 'Total');
   $('#checkoutHint').textContent = code === 'BY' ? 'После оформления оплатите заказ через ЕРИП и прикрепите чек.' : local ? 'После оформления вы получите номер заказа для согласования оплаты в личных сообщениях.' : 'Choose your payment method in the next step.';
@@ -1274,6 +1283,14 @@ function loadMarket(code) {
   market = code;
   try { localStorage.setItem(marketKey, code); } catch {}
   storeLocale.select(code);
+  const pickup = code === 'BY';
+  const homeFields = $('#homeDestination');
+  const pickupFields = $('#pickupDestination');
+  homeFields.disabled = homeFields.hidden = pickup;
+  pickupFields.disabled = pickupFields.hidden = !pickup;
+  orderInstructions.textContent = pickup
+    ? 'Укажите контакты получателя и адрес ближайшего отделения Европочты, где удобно забрать заказ.'
+    : t('Enter the delivery address and contact details.');
   const local = isRussian();
   marketButton.textContent = local ? ({ RU: 'РФ', BY: 'РБ' })[code] : code;
   $('#marketTitle').textContent = local ? 'Куда доставить заказ?' : 'Shipping destination';

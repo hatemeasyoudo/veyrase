@@ -17,7 +17,7 @@ test('Belarus order receipt is private, retryable, and reported for manual recon
     const post = (path, payload) => call(path,{method:'POST',headers:{Origin:origin,'Content-Type':'application/json',DNT:'1'},body:JSON.stringify(payload)});
     const key = crypto.randomUUID();
     const order = await post('/api/orders',{requestId:key,firstName:'Иван',lastName:'Петров',phone:'+375291234567',
-      email:'test@example.com',contactPlatform:'telegram',contactHandle:'client',city:'Минск',street:'ул. Пример, 1',postalCode:'220000',
+      email:'test@example.com',contactPlatform:'telegram',contactHandle:'client',pickupCity:'Минск',pickupAddress:'ул. Пример, 1',
       market:'BY',country:'Belarus',currency:'BYN',quotedTotal:21000,items:[{sku:'BRC-CROSS-001',sizeId:'20',qty:2}]});
     assert.equal(order.status,201);
     const {reference,total} = await order.json();
@@ -45,6 +45,9 @@ test('Belarus order receipt is private, retryable, and reported for manual recon
     assert.equal(status.paymentStatus,'reported');
     const list = await (await call('/api/admin/orders',{headers:admin})).json();
     assert.equal(list.rows[0].shipping.eripReceipt,true);
+    assert.equal(list.rows[0].shipping.carrier,'europochta');
+    assert.equal(list.rows[0].shipping.city,'Минск');
+    assert.equal(list.rows[0].shipping.pickupAddress,'ул. Пример, 1');
     assert.equal(list.rows[0].status,'pending');
     await db.query("UPDATE veyrase.orders SET currency='RUB' WHERE id=$1",[reference]);
     assert.equal((await upload()).status,404);

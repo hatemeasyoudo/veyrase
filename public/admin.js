@@ -104,9 +104,11 @@ function shippingCell(row, shipping) {
   if (!shipping) return cell(row, '—');
   const slot = cell(row, null, null, 'shipping');
   const details = make('details');
-  details.append(make('summary', 'Адрес доставки'));
+  const pickup = shipping.carrier === 'europochta';
+  details.append(make('summary', pickup ? 'Отделение Европочты' : 'Адрес доставки'));
   const locality = [shipping.city, shipping.region, shipping.postalCode].filter(Boolean).join(', ');
-  for (const line of [shipping.street, shipping.addressLine2, locality, shipping.country].filter(Boolean)) {
+  const lines = pickup ? [shipping.city, shipping.pickupAddress] : [shipping.street, shipping.addressLine2, locality, shipping.country];
+  for (const line of lines.filter(Boolean)) {
     details.append(make('small', line));
   }
   slot.append(details);

@@ -146,11 +146,6 @@ async function newOrder(request, db, data, now) {
     lastName: field(data.lastName, 80, 'last name'),
     phone: field(data.phone, 35, 'phone number'),
     country: field(data.country, 100, 'country'),
-    city: field(data.city, 100, 'city'),
-    street: field(data.street, 160, 'street address'),
-    addressLine2: optionalField(data.addressLine2, 120, 'apartment or suite'),
-    region: optionalField(data.region, 100, 'state or province'),
-    postalCode: data.noPostalCode === true ? null : field(data.postalCode, 24, 'postal code'),
     deliveryFee: 0
   };
   if (!/^\+?[0-9 ().-]+$/.test(shipping.phone) || !/^\d{6,15}$/.test(shipping.phone.replace(/\D/g, ''))) {
@@ -177,6 +172,19 @@ async function newOrder(request, db, data, now) {
     if (previous.rows[0]) {
       if (previous.rows[0].email !== email) throw new HttpError(409, 'Refresh the page before sending a new order.');
       return previous.rows[0];
+    }
+    if (market === 'BY') {
+      shipping.city = field(data.pickupCity, 100, 'pickup city');
+      shipping.pickupAddress = field(data.pickupAddress, 160, 'pickup branch address');
+      shipping.carrier = 'europochta';
+    } else {
+      Object.assign(shipping, {
+        city: field(data.city, 100, 'city'),
+        street: field(data.street, 160, 'street address'),
+        addressLine2: optionalField(data.addressLine2, 120, 'apartment or suite'),
+        region: optionalField(data.region, 100, 'state or province'),
+        postalCode: data.noPostalCode === true ? null : field(data.postalCode, 24, 'postal code')
+      });
     }
     shipping.contact = orderContact(data.contactPlatform, data.contactHandle);
     // Savepoint keeps checkout usable before the additive settings migration is installed.
